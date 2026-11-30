@@ -578,6 +578,7 @@ function openMore(){
       ${!ho?tile('🏘️','Colonies',"openColonies()"):''}
       ${isAdmin()?tile('📇','Team WhatsApp numbers',"openTeamPhones()"):''}
       ${tile('🎙️','Saathi (voice)',"openAgent()",true)}
+      ${tile('✍️','Quick Message',"location.href='quick-message.html'",true)}
       ${(!ho&&isAdmin())?tile('📈','Funnel',"openFunnel()"):''}
       ${(!ho&&isAdmin())?tile('🏘️','Colony fix',"openColonyMgr()"):''}
       ${(!ho&&isAdmin())?tile('👥','Dup leads',"openLeadDupes()"):''}
@@ -954,6 +955,7 @@ function sideHTML(){
       <button class="nav-item ${route.view==='reminders'?'on':''}" onclick="tab('reminders')">${IC.bell} Reminders${pending?` <span class="dot">${pending}</span>`:''}</button>
       <button class="nav-item ${route.view==='list'?'on':''}" onclick="tab('list')">${IC.users} Leads</button>
       <button class="nav-item ${route.view==='colonies'?'on':''}" onclick="openColonies()">🏘️ Colonies</button>
+      <button class="nav-item" onclick="location.href='quick-message.html'">✍️ Quick Message</button>
       ${sideColoniesHTML()}
       <button class="nav-item ${route.view==='kanban'?'on':''}" onclick="tab('kanban')">${IC.board} Board</button>
       <button class="nav-item ${route.view==='team'?'on':''}" onclick="openTeam()">${IC.team} Team</button>

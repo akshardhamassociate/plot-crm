@@ -1,0 +1,286 @@
+/**
+ * AKD AI Gateway — sab AI tools ka ek hi backend (Phase 1: rewrite)
+ * ------------------------------------------------------------------
+ * Key yahin (Script Properties) me rehti hai, frontend me kabhi nahi.
+ * Har call Usage_Log sheet me likhi jaati hai ("kisne kitna use kiya").
+ *
+ * Script Properties (Project Settings → Script properties):
+ *   TEAM_ACCESS_CODE      (zaroori)  team ka shared code
+ *   AI_PROVIDER           gemini | claude          (default: gemini)
+ *   GEMINI_API_KEY        gemini ke liye
+ *   CLAUDE_API_KEY        claude ke liye
+ *   AI_MODEL_TEXT         (optional) default: gemini-2.5-flash / claude-haiku-5-5
+ *   AI_MODEL_VISION       (optional) Phase 4
+ *   AI_MODEL_FALLBACK     (optional) busy hone par; default: gemini-2.0-flash
+ *   DAILY_LIMIT_PER_USER  (optional) default: 100
+ *   LOG_SHEET_ID          setup() khud bharega
+ *
+ * Request  (POST, Content-Type: text/plain):
+ *   { action, accessCode, user, tool, payload }
+ * Response: { ok:true, data } | { ok:false, error }
+ */
+
+const P = PropertiesService.getScriptProperties();
+function prop_(k, d) { const v = P.getProperty(k); return v === null || v === '' ? d : v; }
+
+const ACTIONS = { rewrite: actRewrite_ };
+const LATER = { crm_draft: 2, crm_reply_analyze: 2, story_find: 2, story_create: 2, crm_plan: 3, extract_image: 4 };
+
+/* ───────────── HTTP ───────────── */
+
+function doGet() { return json_({ ok: true, data: { service: 'AKD AI Gateway', status: 'chalu hai' } }); }
+
+function doPost(e) {
+  const t0 = Date.now();
+  let req = {}, out, inLen = 0;
+  try {
+    const raw = (e && e.postData && e.postData.contents) || '{}';
+    inLen = raw.length;
+    try { req = JSON.parse(raw); } catch (_) { throw userErr_('Request samajh nahi aayi.'); }
+    if (!checkCode_(req.accessCode)) throw userErr_('Access code galat hai. Sahi code daalein.');
+    if (!cleanUser_(req.user)) throw userErr_('Apna naam daalein.');
+    if (req.action === 'ping') {
+      out = { ok: true, data: { pong: true } };
+    } else {
+      const fn = ACTIONS[req.action];
+      if (!fn) throw userErr_(LATER[req.action] ? 'Ye feature Phase ' + LATER[req.action] + ' mein aayega.' : 'Galat action.');
+      rateLimit_(cleanUser_(req.user));
+      out = { ok: true, data: fn(req.payload || {}, req) };
+    }
+  } catch (err) {
+    if (!err.userMsg) console.error(err && err.stack || err);
+    out = { ok: false, error: err.userMsg || 'AI abhi busy hai, 1 minute baad try karein.', _log: err.userMsg ? '' : String(err && err.message || err).slice(0, 300) };
+  }
+  const logNote = out._log; delete out._log;
+  const body = JSON.stringify(out);
+  log_(req, inLen, out.ok ? body.length : 0, out.ok ? 'ok' : 'error: ' + (logNote || out.error), Date.now() - t0);
+  return ContentService.createTextOutput(body).setMimeType(ContentService.MimeType.JSON);
+}
+
+function json_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
+function userErr_(msg) { const e = new Error(msg); e.userMsg = msg; return e; }
+function cleanUser_(u) { return String(u || '').trim().replace(/\s+/g, ' ').slice(0, 40); }
+
+function checkCode_(code) {
+  const real = prop_('TEAM_ACCESS_CODE', '');
+  return !!real && String(code || '').trim() === real;
+}
+
+// ponytail: CacheService 6 ghante me khud mit jaata hai → limit asal me "har 6 ghante" lagti hai (din me max ~4x).
+// Cost runaway rokne ke liye kaafi; exact daily count chahiye to Usage_Log se ginna.
+function rateLimit_(user) {
+  const max = Number(prop_('DAILY_LIMIT_PER_USER', 100));
+  const key = 'rl_' + today_() + '_' + user.toLowerCase();
+  const lock = LockService.getScriptLock();
+  lock.waitLock(5000);
+  try {
+    const c = CacheService.getScriptCache();
+    const n = Number(c.get(key) || 0);
+    if (n >= max) throw userErr_('Aaj ki limit (' + max + ' message) poori ho gayi. Kal phir try karein.');
+    c.put(key, String(n + 1), 21600);
+  } finally { lock.releaseLock(); }
+}
+
+function today_() { return Utilities.formatDate(new Date(), 'Asia/Kolkata', 'yyyy-MM-dd'); }
+
+/* ───────────── Usage log ───────────── */
+
+const LOG_HEADERS = ['Timestamp', 'User', 'Tool', 'Action', 'Input length', 'Output length', 'Result', 'Latency ms'];
+
+function sheet_(name, headers) {
+  const id = prop_('LOG_SHEET_ID', '');
+  if (!id) throw new Error('LOG_SHEET_ID nahi — editor me setup() ek baar chalao');
+  const ss = SpreadsheetApp.openById(id);
+  let sh = ss.getSheetByName(name);
+  if (!sh) { sh = ss.insertSheet(name); sh.appendRow(headers); sh.setFrozenRows(1); }
+  return sh;
+}
+
+function log_(req, inLen, outLen, result, ms) {
+  try {
+    sheet_('Usage_Log', LOG_HEADERS).appendRow([   // appendRow atomic hai — lock ki zarurat nahi
+      new Date(), cleanUser_(req.user), String(req.tool || '').slice(0, 40), String(req.action || '').slice(0, 40),
+      inLen, outLen, String(result).slice(0, 300), ms
+    ]);
+  } catch (e) { console.error('log fail', e); }
+}
+
+/* ───────────── LLM adapter (Gemini / Claude) ───────────── */
+
+/** o = { system, messages:[{role:'user'|'assistant', content}], images?:[{mime,b64}], json?, maxTokens?, temperature? } */
+function callLLM(o) {
+  const provider = prop_('AI_PROVIDER', 'gemini').toLowerCase();
+  const isClaude = provider === 'claude';
+  const vision = o.images && o.images.length;
+  const def = isClaude ? 'claude-haiku-5-5' : 'gemini-2.5-flash';
+  const model = vision ? prop_('AI_MODEL_VISION', prop_('AI_MODEL_TEXT', def)) : prop_('AI_MODEL_TEXT', def);
+  const fallback = prop_('AI_MODEL_FALLBACK', isClaude ? '' : 'gemini-2.0-flash');
+  const run = m => isClaude ? claude_(m, o) : gemini_(m, o);
+  try { return run(model); }
+  catch (e) {
+    if (!isBusy_(e)) throw e;
+    Utilities.sleep(1200);
+    try { return run(model); }
+    catch (e2) { if (!fallback || fallback === model || !isBusy_(e2)) throw e2; return run(fallback); }
+  }
+}
+
+function isBusy_(e) { return e && (e.status === 429 || e.status >= 500); }
+
+function post_(url, headers, body) {
+  const r = UrlFetchApp.fetch(url, {
+    method: 'post', contentType: 'application/json', headers: headers,
+    payload: JSON.stringify(body), muteHttpExceptions: true
+  });
+  const code = r.getResponseCode(), text = r.getContentText();
+  if (code >= 400) { const e = new Error('HTTP ' + code + ': ' + text.slice(0, 300)); e.status = code; throw e; }
+  return JSON.parse(text);
+}
+
+function gemini_(model, o) {
+  const key = prop_('GEMINI_API_KEY', '');
+  if (!key) throw new Error('GEMINI_API_KEY Script Properties me nahi');
+  const contents = o.messages.map(m => ({ role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: m.content }] }));
+  (o.images || []).forEach(im => contents[contents.length - 1].parts.push({ inlineData: { mimeType: im.mime, data: im.b64 } }));
+  const gc = { temperature: o.temperature == null ? 0.7 : o.temperature, maxOutputTokens: o.maxTokens || 2048 };
+  if (o.json) gc.responseMimeType = 'application/json';
+  if (/2\.5-flash/.test(model)) gc.thinkingConfig = { thinkingBudget: 0 };   // "sochna" band → 2-3x tez
+  const body = { contents: contents, generationConfig: gc };
+  if (o.system) body.systemInstruction = { parts: [{ text: o.system }] };
+  const r = post_('https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(model) + ':generateContent',
+    { 'x-goog-api-key': key }, body);
+  const c = r.candidates && r.candidates[0];
+  const text = c && c.content && c.content.parts ? c.content.parts.map(p => p.text || '').join('') : '';
+  if (!text) throw new Error('Gemini khaali jawab: ' + JSON.stringify(r).slice(0, 300));
+  return text;
+}
+
+function claude_(model, o) {
+  const key = prop_('CLAUDE_API_KEY', '');
+  if (!key) throw new Error('CLAUDE_API_KEY Script Properties me nahi');
+  const msgs = o.messages.map(m => ({ role: m.role, content: [{ type: 'text', text: m.content }] }));
+  (o.images || []).forEach(im => msgs[msgs.length - 1].content.unshift({ type: 'image', source: { type: 'base64', media_type: im.mime, data: im.b64 } }));
+  const body = { model: model, max_tokens: o.maxTokens || 2048, messages: msgs };
+  const sys = (o.system || '') + (o.json ? '\n\nReply with ONLY one valid JSON object. No markdown, no extra text.' : '');
+  if (sys) body.system = sys;
+  const r = post_('https://api.anthropic.com/v1/messages', { 'x-api-key': key, 'anthropic-version': '2023-06-01' }, body);
+  const text = (r.content || []).filter(b => b.type === 'text').map(b => b.text).join('');
+  if (!text) throw new Error('Claude khaali jawab: ' + JSON.stringify(r).slice(0, 300));
+  return text;
+}
+
+/** JSON chahiye: parse + validate, fail ho to ek baar dobara. */
+function callJSON_(o, valid) {
+  for (let i = 0; i < 2; i++) {
+    const text = callLLM(Object.assign({}, o, { json: true }));
+    try {
+      const obj = JSON.parse(String(text).replace(/^\s*```(?:json)?\s*|\s*```\s*$/g, ''));
+      if (valid(obj)) return obj;
+    } catch (_) {}
+  }
+  throw new Error('AI ka jawab do baar sahi JSON nahi aaya');
+}
+
+/* ───────────── Action: rewrite ───────────── */
+
+const RECIPIENTS = {
+  customer: 'Customer (plot kharidne wala / lead)',
+  office:   'Office / Team colleague',
+  boss:     'Boss / Senior',
+  agent:    'Agent / Partner / Referrer',
+  vendor:   'Thekedar / Vendor',
+  personal: 'Personal relation (rishtedaar / dost / jaan-pehchaan)'
+};
+const TONES = {
+  customer: 'Very polite and respectful ("ji", "aap"), warm, never pushy. A follow-up means finishing what was started, not disturbing them. Offer help. Always leave the door open. Never blame the customer.',
+  office:   'Clear, professional, short. Information format: what, when, why, who covers (only what the sender told).',
+  boss:     'Respectful and professional.',
+  agent:    'Respectful, appreciative, motivating, opportunity-focused (growth, "saath milkar"). Mention commission/reward only if the sender did.',
+  vendor:   'Polite but firm; completely clear about the work and the timeline.',
+  personal: 'Warm, natural, apnapan — not formal.'
+};
+const TYPES = {
+  info: 'Jaankari (information)', followup: 'Follow-up', thanks: 'Dhanyavaad (thank you)', wishes: 'Shubhkamna (wishes)',
+  visit: 'Site visit invite', sorry: 'Maafi / Clarification', leave: 'Chhutti / Leave intimation', other: 'Other (decide from the situation)'
+};
+const LANGS = {
+  hindi:    'Hindi in Devanagari script ONLY. Simple everyday Hindi (not heavy shuddh Hindi). Common words like plot, site visit, call may be written in Devanagari.',
+  hinglish: 'Hinglish: Hindi written in Roman (English) letters, the way people type on WhatsApp. No Devanagari at all.',
+  english:  'Simple, clear Indian English. No Hindi words except "ji".'
+};
+
+const REWRITE_SYSTEM = [
+  'You write WhatsApp messages for the team of Akshardham Associates, a residential plot/colony developer in Rajasthan (Jhalawar, Kota, Khanpur).',
+  'A team member describes a situation in rough, broken Hindi/Hinglish/English. You turn it into a clean, ready-to-send message.',
+  '',
+  'HARD RULES',
+  '1. Keep the sender\'s intent and facts. Fix grammar and meaning.',
+  '2. NEVER invent facts: no prices, plot sizes, dates, times, offers, promises, phone numbers, names or addresses the sender did not give. If something is missing, stay generic. No placeholders like [Name], [Date], XYZ.',
+  '3. Write AS the sender (first person) TO the recipient. Output only the message — no explanations or notes.',
+  '4. Sign-off only where natural (office / leave / boss messages), using the sender\'s name given below. Never invent a designation.',
+  '5. Never blame the recipient. If they missed a call or a visit, assume they got busy (e.g. "Aap shayad kisi kaam mein vyast ho gaye honge").',
+  '6. Mention "Akshardham Associates" only where natural (customer / agent messages), never in office messages.',
+  '',
+  'OUTPUT: JSON {"short": "...", "medium": "...", "detailed": "..."}',
+  '- short: 1–2 lines (~25 words)',
+  '- medium: 3–4 lines (~50 words)',
+  '- detailed: ~80–110 words, warm opening and closing, line breaks allowed',
+  'All three carry the same facts; only length and warmth differ.',
+  '',
+  'EXAMPLES OF CORRECT HANDLING',
+  '- "main aaj chhutti pe rahunga shaadi mein ja raha hoon" (Office, leave) → clean leave intimation: on leave today because of a wedding. No invented return date or cover person.',
+  '- "aap aane wale the, phone nahi uthaya, 2 min mein call ka bola tha, call nahi kiya" (Customer, follow-up) → zero blame: "Aap shayad kisi kaam mein vyast ho gaye honge, jab bhi samay mile…". The reader should feel "ye decent log hain, agli baar phone uthana chahiye".',
+  '- "thekedar se baat hui, unke 2-3 client hain, 2-3 din ka bola hai" (Agent, follow-up) → thank him for the call, confirm we will talk again in 2–3 days.',
+  '- "uske bhai ka ilaj chal raha hai, 3-4 din baad free hoke site dekhenge, hamare jaan-pehchaan ke surgeon doctor hain" (Customer) → get-well wishes for the brother FIRST, offer help (our surgeon contact), then a gentle mention of the visit after 3–4 days.',
+  '- "Bhanu Pratap ji ne hamare liye baat ki, unka dhanyavaad, agar wo customer lega to unhe hamari taraf se gift/inaam milega" (Agent/referrer, thanks) → sincere thanks + mention of our gift/reward if the deal happens.'
+].join('\n');
+
+function pick_(map, v, d) { return Object.prototype.hasOwnProperty.call(map, v) ? v : d; }
+
+function actRewrite_(p, req) {
+  const text = String(p.text || '').trim();
+  if (!text) throw userErr_('Pehle apni baat likho ya bolo.');
+  if (text.length > 2000) throw userErr_('Baat thodi chhoti karo (2000 akshar tak).');
+  const lang = pick_(LANGS, p.language, 'hinglish');
+  const to = pick_(RECIPIENTS, p.recipient, 'customer');
+  const type = pick_(TYPES, p.type, 'other');
+  const name = String(p.recipientName || '').trim().slice(0, 60);
+
+  const system = REWRITE_SYSTEM + '\n\nTHIS MESSAGE\n' + [
+    'Recipient: ' + RECIPIENTS[to] + (name ? ' — name: ' + name + ' (address respectfully, e.g. "' + name + ' ji")' : ' — name unknown (use a generic respectful greeting)'),
+    'Tone: ' + TONES[to],
+    'Message type: ' + TYPES[type],
+    'Language: ' + LANGS[lang],
+    'Emoji: ' + (p.emoji ? 'yes — 1 to 3 fitting emoji, not more' : 'no emoji at all'),
+    'Sender name: ' + cleanUser_(req.user)
+  ].join('\n');
+
+  const out = callJSON_({
+    system: system,
+    messages: [{ role: 'user', content: 'Situation (sender ke apne shabdon mein):\n"""\n' + text + '\n"""' }],
+    maxTokens: 1500, temperature: 0.7
+  }, o => o && ['short', 'medium', 'detailed'].every(k => typeof o[k] === 'string' && o[k].trim()));
+
+  return { short: out.short.trim(), medium: out.medium.trim(), detailed: out.detailed.trim() };
+}
+
+/* ───────────── Editor se ek baar chalao ───────────── */
+
+/** Usage_Log wali Google Sheet banata hai (pehle se ho to wahi). Log me sheet ka link aayega. */
+function setup() {
+  let id = prop_('LOG_SHEET_ID', '');
+  if (!id) { id = SpreadsheetApp.create('AKD AI Gateway — Usage').getId(); P.setProperty('LOG_SHEET_ID', id); }
+  const sh = sheet_('Usage_Log', LOG_HEADERS);
+  const first = sh.getParent().getSheets()[0];
+  if (first.getName() === 'Sheet1' && first.getLastRow() === 0) sh.getParent().deleteSheet(first);
+  console.log('Usage sheet: ' + sh.getParent().getUrl());
+  if (!prop_('TEAM_ACCESS_CODE', '')) console.warn('TEAM_ACCESS_CODE abhi set nahi — Script Properties me daalo');
+}
+
+/** AI key sahi lagi hai ya nahi — editor me chala ke log dekho. */
+function testRewrite() {
+  console.log(JSON.stringify(actRewrite_({
+    text: 'aap aane wale the, phone nahi uthaya, 2 min mein call ka bola tha, call nahi kiya',
+    language: 'hinglish', recipient: 'customer', type: 'followup', emoji: false
+  }, { user: 'Test' }), null, 2));
+}

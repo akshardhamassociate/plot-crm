@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#15242c">
+<title>Quick Message · Akshardham</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+Devanagari:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{--ink:#15242c;--green:#179a68;--green-d:#127a53;--bg:#f3f6f5;--card:#fff;--line:#dfe6e3;--muted:#5f6f69;--soft:#e8f5ef;--err:#b42318}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,'Noto Sans Devanagari',system-ui,sans-serif;-webkit-tap-highlight-color:transparent}
+  header{background:var(--ink);color:#fff;padding:14px 16px;display:flex;align-items:center;gap:10px;position:sticky;top:0;z-index:5}
+  header h1{font-size:1.05rem;margin:0;flex:1;font-weight:700}
+  header .me{background:rgba(255,255,255,.12);border:0;color:#fff;border-radius:999px;padding:6px 12px;font:inherit;font-size:.82rem}
+  main{max-width:640px;margin:0 auto;padding:14px 16px 90px}
+  .box{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;margin-bottom:12px}
+  .lbl{font-size:.8rem;font-weight:600;color:var(--muted);margin:0 0 7px;text-transform:none}
+  .txt{position:relative}
+  textarea{width:100%;border:1.5px solid var(--line);border-radius:12px;padding:12px 52px 12px 12px;font:inherit;font-size:1rem;min-height:110px;resize:vertical;color:var(--ink);background:#fbfdfc}
+  textarea:focus,input:focus{outline:none;border-color:var(--green)}
+  .mic{position:absolute;right:8px;bottom:10px;width:40px;height:40px;border-radius:50%;border:0;background:var(--soft);font-size:1.15rem}
+  .mic.on{background:var(--green);color:#fff;animation:pulse 1.2s infinite}
+  @keyframes pulse{0%{box-shadow:0 0 0 0 rgba(23,154,104,.5)}70%{box-shadow:0 0 0 12px rgba(23,154,104,0)}100%{box-shadow:0 0 0 0 rgba(23,154,104,0)}}
+  .chips{display:flex;flex-wrap:wrap;gap:7px;margin-bottom:12px}
+  .chips:last-child{margin-bottom:0}
+  .chip{border:1.5px solid var(--line);background:#fff;border-radius:999px;padding:7px 13px;font:inherit;font-size:.86rem;color:var(--ink)}
+  .chip.sel{background:var(--green);border-color:var(--green);color:#fff;font-weight:600}
+  details summary{cursor:pointer;font-size:.86rem;font-weight:600;color:var(--green-d);list-style:none}
+  details summary::-webkit-details-marker{display:none}
+  .row{display:flex;gap:8px;margin-top:10px}
+  input{flex:1;min-width:0;border:1.5px solid var(--line);border-radius:10px;padding:10px 12px;font:inherit;background:#fbfdfc;color:var(--ink)}
+  .go{width:100%;border:0;border-radius:14px;padding:15px;font:inherit;font-size:1.02rem;font-weight:700;color:#fff;background:var(--green);box-shadow:0 10px 22px -12px rgba(23,154,104,.9)}
+  .go:disabled{opacity:.6}
+  .err{background:#fef3f2;color:var(--err);border:1px solid #fecdca;border-radius:12px;padding:10px 12px;margin:12px 0 0;font-size:.9rem}
+  .res h3{font-size:.8rem;margin:0 0 8px;color:var(--muted);font-weight:600;display:flex;justify-content:space-between}
+  .res textarea{min-height:0;padding:10px 12px;border-color:transparent;background:var(--soft);font-size:.98rem;overflow:hidden}
+  .acts{display:flex;gap:8px;margin-top:10px}
+  .acts button{flex:1;border-radius:11px;padding:11px;font:inherit;font-weight:600;font-size:.92rem;border:1.5px solid var(--line);background:#fff;color:var(--ink)}
+  .acts .wa{background:#25d366;border-color:#25d366;color:#fff}
+  .recent button{display:block;width:100%;text-align:left;border:0;border-top:1px solid var(--line);background:none;padding:10px 2px;font:inherit;color:var(--ink)}
+  .recent button:first-of-type{border-top:0}
+  .recent small{color:var(--muted);display:block;font-size:.75rem}
+  .recent .t{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:.9rem}
+  .skel{height:70px;border-radius:12px;background:linear-gradient(90deg,#e9efec 25%,#f5f8f7 50%,#e9efec 75%);background-size:200% 100%;animation:sh 1.2s infinite}
+  @keyframes sh{0%{background-position:200% 0}100%{background-position:-200% 0}}
+  .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 18px;border-radius:999px;font-size:.88rem;opacity:0;transition:.2s;pointer-events:none;z-index:20}
+  .toast.show{opacity:1}
+  .ov{position:fixed;inset:0;background:var(--bg);z-index:10;display:flex;align-items:center;justify-content:center;padding:20px}
+  .ov .box{width:100%;max-width:380px;padding:22px}
+  .ov h2{margin:0 0 4px;font-size:1.2rem}
+  .ov p{margin:0 0 16px;color:var(--muted);font-size:.9rem}
+  .ov input{width:100%;margin-bottom:10px;padding:12px}
+  [hidden]{display:none!important}
+</style>
+</head>
+<body>
+<header>
+  <h1>✍️ Quick Message</h1>
+  <button class="me" id="meBtn" onclick="showSetup()"></button>
+</header>
+
+<main>
+  <div class="box">
+    <p class="lbl">Apni baat apne shabdon mein likho ya bolo…</p>
+    <div class="txt">
+      <textarea id="text" placeholder="jaise: aap aane wale the, phone nahi uthaya, 2 min mein call ka bola tha…"></textarea>
+      <button class="mic" id="mic" hidden onclick="toggleMic()" aria-label="Bolkar likho">🎤</button>
+    </div>
+  </div>
+
+  <div class="box">
+    <p class="lbl">Kisko bhej rahe ho?</p>
+    <div class="chips" data-k="recipient"></div>
+    <p class="lbl">Message kis baare mein hai?</p>
+    <div class="chips" data-k="type"></div>
+    <p class="lbl">Bhasha</p>
+    <div class="chips" data-k="language"></div>
+    <p class="lbl">Emoji</p>
+    <div class="chips" data-k="emoji"></div>
+  </div>
+
+  <div class="box">
+    <details id="more">
+      <summary>＋ Naam / WhatsApp number (optional)</summary>
+      <div class="row"><input id="rname" placeholder="Kisko — naam (jaise Sharma)"></div>
+      <div class="row"><input id="rphone" type="tel" inputmode="numeric" placeholder="WhatsApp number (10 digit)"></div>
+    </details>
+  </div>
+
+  <button class="go" id="go" onclick="generate()">✨ Message banao</button>
+  <div class="err" id="err" hidden></div>
+
+  <div id="results"></div>
+
+  <div class="box recent" id="recentBox" hidden>
+    <p class="lbl">Recent (aapke pichhle 10)</p>
+    <div id="recent"></div>
+  </div>
+</main>
+
+<div class="ov" id="setup" hidden>
+  <div class="box">
+    <h2>🙏 Namaste</h2>
+    <p>Ek baar apna naam aur team ka access code daalo.</p>
+    <input id="sName" placeholder="Aapka naam" autocomplete="name">
+    <input id="sCode" placeholder="Team access code" autocomplete="off">
+    <button class="go" id="sGo" onclick="saveSetup()">Shuru karo</button>
+    <div class="err" id="sErr" hidden></div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+// AI Gateway ka web app URL (Apps Script → Deploy → Web app). Key yahan NAHI hoti — wo server pe hai.
+const GATEWAY_URL = 'https://script.google.com/macros/s/AKfycbwz71omYbmbjrg3ykIu2Zv4w984mMA6IcjOSkzRpPF2q35bYeNHARL661EW-8r4uyJL_w/exec';
+const TOOL = 'quick-message';
+
+const OPTS = {
+  recipient: [['customer','👤 Customer'],['office','🏢 Office/Team'],['boss','🙏 Boss/Senior'],['agent','🤝 Agent/Partner'],['vendor','🧱 Thekedar/Vendor'],['personal','❤️ Personal']],
+  type: [['info','Jaankari'],['followup','Follow-up'],['thanks','Dhanyavaad'],['wishes','Shubhkamna'],['visit','Site visit invite'],['sorry','Maafi/Clarification'],['leave','Chhutti/Leave'],['other','Other']],
+  language: [['hinglish','Hinglish'],['hindi','हिंदी'],['english','English']],
+  emoji: [['0','Nahi'],['1','Haan 😊']]
+};
+const LEN = [['short','Chhota'],['medium','Medium'],['detailed','Detailed']];
+
+const ls = {
+  get(k, d){ try{ const v = localStorage.getItem('qm_'+k); return v === null ? d : JSON.parse(v); }catch(_){ return d; } },
+  set(k, v){ try{ localStorage.setItem('qm_'+k, JSON.stringify(v)); }catch(_){} }
+};
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+let sel = Object.assign({ recipient:'customer', type:'info', language:'hinglish', emoji:'0' }, ls.get('sel', {}));
+
+function toast(m){ const t = $('toast'); t.textContent = m; t.classList.add('show'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 1800); }
+
+function renderChips(){
+  document.querySelectorAll('.chips').forEach(box => {
+    const k = box.dataset.k;
+    box.innerHTML = OPTS[k].map(([v, l]) => `<button class="chip${sel[k] === v ? ' sel' : ''}" onclick="pick('${k}','${v}')">${l}</button>`).join('');
+  });
+}
+function pick(k, v){ sel[k] = v; ls.set('sel', sel); renderChips(); }
+
+/* ── setup ── */
+function me(){ return ls.get('user', ''); }
+function showSetup(){ $('sName').value = me(); $('sCode').value = ls.get('code', ''); $('sErr').hidden = true; $('setup').hidden = false; }
+async function saveSetup(){
+  const name = $('sName').value.trim(), code = $('sCode').value.trim();
+  if (!name || !code) return showErr('sErr', 'Naam aur code dono daalo.');
+  $('sGo').disabled = true; $('sGo').textContent = 'Check ho raha hai…';
+  try {
+    await api('ping', {}, name, code);
+    ls.set('user', name); ls.set('code', code);
+    $('setup').hidden = true; $('meBtn').textContent = '👤 ' + name;
+  } catch (e) { showErr('sErr', e.message); }
+  $('sGo').disabled = false; $('sGo').textContent = 'Shuru karo';
+}
+function showErr(id, m){ const el = $(id); el.textContent = m; el.hidden = false; }
+
+/* ── gateway ── */
+async function api(action, payload, user, code){
+  if (GATEWAY_URL.startsWith('PASTE')) throw new Error('Gateway abhi juda nahi hai (GATEWAY_URL set karo).');
+  const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 35000);
+  let r;
+  try {
+    // text/plain = CORS preflight nahi lagta (Apps Script ke saath zaroori)
+    r = await fetch(GATEWAY_URL, { method:'POST', headers:{ 'Content-Type':'text/plain;charset=utf-8' }, signal: ctl.signal,
+      body: JSON.stringify({ action, accessCode: code || ls.get('code',''), user: user || me(), tool: TOOL, payload }) });
+  } catch (e) {
+    throw new Error(e.name === 'AbortError' ? 'Bahut der lag gayi — net check karke dobara try karo.' : 'Internet nahi mil raha — net check karke dobara try karo.');
+  } finally { clearTimeout(t); }
+  let j; try { j = await r.json(); } catch (_) { throw new Error('AI abhi busy hai, 1 minute baad try karein.'); }
+  if (!j.ok) throw new Error(j.error || 'Kuch gadbad hui, dobara try karo.');
+  return j.data;
+}
+
+/* ── generate ── */
+async function generate(){
+  const text = $('text').value.trim();
+  $('err').hidden = true;
+  if (!text) { $('text').focus(); return showErr('err', 'Pehle apni baat likho ya 🎤 dabakar bolo.'); }
+  stopMic();
+  const btn = $('go'); btn.disabled = true; btn.textContent = '✨ Ban raha hai…';
+  $('results').innerHTML = LEN.map(() => '<div class="box"><div class="skel"></div></div>').join('');
+  const payload = { text, recipient: sel.recipient, type: sel.type, language: sel.language, emoji: sel.emoji === '1', recipientName: $('rname').value.trim() };
+  try {
+    const out = await api('rewrite', payload);
+    showResults(out);
+    const rec = ls.get('recent', []);
+    rec.unshift({ ts: Date.now(), text, payload, out, phone: $('rphone').value.trim() });
+    ls.set('recent', rec.slice(0, 10)); renderRecent();
+  } catch (e) { $('results').innerHTML = ''; showErr('err', e.message); }
+  btn.disabled = false; btn.textContent = '✨ Message banao';
+}
+
+function showResults(out){
+  $('results').innerHTML = LEN.map(([k, l]) => `
+    <div class="box res">
+      <h3><span>${l}</span><span>${(out[k] || '').length} akshar</span></h3>
+      <textarea id="r_${k}" rows="2" oninput="fit(this)">${esc(out[k] || '')}</textarea>
+      <div class="acts">
+        <button onclick="copyIt('${k}')">📋 Copy</button>
+        <button class="wa" onclick="waIt('${k}')">📲 WhatsApp</button>
+      </div>
+    </div>`).join('');
+  LEN.forEach(([k]) => fit($('r_' + k)));
+  $('results').firstElementChild.scrollIntoView({ behavior:'smooth', block:'start' });
+}
+function fit(el){ el.style.height = 'auto'; el.style.height = el.scrollHeight + 'px'; }
+
+async function copyIt(k){
+  const v = $('r_' + k).value;
+  try { await navigator.clipboard.writeText(v); }
+  catch (_) { const el = $('r_' + k); el.select(); document.execCommand('copy'); }
+  toast('Copy ho gaya ✓');
+}
+function phone10(p){ let d = String(p || '').replace(/\D/g, ''); if (d.length > 10) d = d.replace(/^(91|0)/, ''); return d.length === 10 ? d : ''; }
+function waIt(k){
+  const raw = $('rphone').value.trim(), n = phone10(raw);
+  if (raw && !n) { toast('Number 10 digit ka daalo'); $('more').open = true; $('rphone').focus(); return; }
+  window.open('https://wa.me/' + (n ? '91' + n : '') + '?text=' + encodeURIComponent($('r_' + k).value), '_blank');
+}
+
+/* ── recent ── */
+function ago(ts){ const m = Math.round((Date.now() - ts) / 60000); return m < 1 ? 'abhi' : m < 60 ? m + ' min pehle' : m < 1440 ? Math.round(m / 60) + ' ghante pehle' : Math.round(m / 1440) + ' din pehle'; }
+function renderRecent(){
+  const rec = ls.get('recent', []);
+  $('recentBox').hidden = !rec.length;
+  const lab = (k, v) => ((OPTS[k].find(o => o[0] === v) || [, ''])[1]);
+  $('recent').innerHTML = rec.map((r, i) => `<button onclick="openRecent(${i})"><span class="t">${esc(r.text)}</span><small>${lab('recipient', r.payload.recipient)} · ${lab('type', r.payload.type)} · ${ago(r.ts)}</small></button>`).join('');
+}
+function openRecent(i){
+  const r = ls.get('recent', [])[i]; if (!r) return;
+  $('text').value = r.text; $('rname').value = r.payload.recipientName || ''; $('rphone').value = r.phone || '';
+  sel = { recipient: r.payload.recipient, type: r.payload.type, language: r.payload.language, emoji: r.payload.emoji ? '1' : '0' };
+  renderChips(); showResults(r.out);
+}
+
+/* ── mic (Web Speech API, hi-IN) ── */
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+let sr = null;
+if (SR) $('mic').hidden = false;
+function toggleMic(){ sr ? stopMic() : startMic(); }
+function startMic(){
+  const ta = $('text'), base = ta.value ? ta.value.replace(/\s*$/, ' ') : '';
+  sr = new SR(); sr.lang = 'hi-IN'; sr.interimResults = true; sr.continuous = true;
+  sr.onresult = e => { let s = ''; for (let i = 0; i < e.results.length; i++) s += e.results[i][0].transcript; ta.value = base + s; };
+  sr.onerror = e => { if (e.error === 'not-allowed') toast('Mic ki permission do'); stopMic(); };
+  sr.onend = () => stopMic();
+  try { sr.start(); $('mic').classList.add('on'); toast('Boliye… 🎤'); } catch (_) { stopMic(); }
+}
+function stopMic(){ if (sr) { const r = sr; sr = null; try { r.stop(); } catch (_) {} } $('mic').classList.remove('on'); }
+
+/* ── start ── */
+renderChips(); renderRecent();
+if (me() && ls.get('code', '')) $('meBtn').textContent = '👤 ' + me(); else showSetup();
+</script>
+</body>
+</html>
