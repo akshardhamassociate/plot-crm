@@ -93,7 +93,7 @@
   .lg-err{color:var(--danger);font-size:.8rem;min-height:18px;margin:2px 0 8px;text-align:left}
 
   /* MAIN */
-  .main{flex:1;min-width:0}
+  .main{flex:1;min-width:0;overflow-x:clip}
   .main-inner{max-width:1120px;margin:0 auto;padding:16px 18px calc(148px + env(safe-area-inset-bottom))}
   .page-title{display:none}
 
@@ -384,7 +384,8 @@
   .hud-tile.none{border-style:dashed;background:transparent;box-shadow:none;color:var(--muted);cursor:default}
   .hud-tile .bar{height:5px;border-radius:3px;background:#eceef3;overflow:hidden;margin-top:7px} .hud-tile .bar i{display:block;height:100%;background:#22c55e}
   /* home: my day */
-  .home-grid{display:grid;gap:14px;margin-top:14px}
+  .home-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;margin-top:14px}
+  .home-grid>*{min-width:0}
   @media(min-width:1000px){.home-grid{grid-template-columns:minmax(0,1.35fr) minmax(0,1fr)}}
   .md-tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
   .md-t{border:1px solid var(--line);border-radius:14px;padding:10px 12px;background:linear-gradient(180deg,#fff,#f8f9fe);text-align:left;font:inherit;color:var(--ink);cursor:pointer;box-shadow:var(--sh),var(--hl);min-width:0}
@@ -3390,7 +3391,7 @@ function homeHTML(){
       ${L.mobile?`<a class="iconbtn" href="tel:${esc(digits(L.mobile))}" onclick="event.stopPropagation()" title="Call" style="background:#eef0ff;color:#4338ca;padding:8px">${IC.phone||'📞'}</a>`:''}
     </div>`;
   const callCard = ho ? '' : `<div class="card" style="padding:14px 14px 6px">
-      <div class="row" style="align-items:center;gap:8px;margin-bottom:4px"><b class="grow">Call today${calls.length?' · '+calls.length:''}</b>
+      <div class="row" style="align-items:center;gap:8px;margin-bottom:4px;flex-wrap:wrap"><b class="grow">Call today${calls.length?' · '+calls.length:''}</b>
         ${calls.length>top.length?`<button class="btn ghost sm" onclick="tab('reminders')">See all</button>`:''}
         <button class="btn ghost sm" onclick="openLeadForm()">${IC.add} Lead</button></div>
       ${top.length?top.map(callRow).join(''):'<div class="tiny" style="padding:10px 0 12px">All caught up — no calls due today. 🎉</div>'}
