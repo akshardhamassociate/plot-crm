@@ -410,6 +410,9 @@
   .hm-pill.dn{background:#fee2e2;color:#b91c1c}.hm-pill.wn{background:#fef3c7;color:#b45309}.hm-pill.ac{background:#eef0ff;color:#4338ca}
   .saathi-btn{display:flex;align-items:center;gap:9px;border:0;border-radius:14px;padding:9px 16px;cursor:pointer;color:#fff;font:inherit;text-align:left;background:linear-gradient(135deg,#6d5efc,#8b5cf6 55%,#a855f7);box-shadow:0 10px 24px -12px rgba(109,94,252,.7),inset 0 1px 0 rgba(255,255,255,.28)}
   .saathi-btn b{display:block;font-size:.92rem} .saathi-btn small{display:block;font-size:.7rem;opacity:.9}
+  .qm-btn{background:linear-gradient(135deg,#127a53,#179a68 60%,#22b07a);box-shadow:0 10px 24px -12px rgba(23,154,104,.75),inset 0 1px 0 rgba(255,255,255,.28)}
+  .home-acts{display:flex;gap:10px}
+  @media(max-width:999px){ .home-acts{width:100%} .home-acts .saathi-btn{flex:1;min-width:0;padding:10px 12px} .home-acts .saathi-btn{gap:7px} .home-acts .saathi-btn>span:last-child{min-width:0} .home-acts .saathi-btn b{font-size:.86rem} .home-acts .saathi-btn b,.home-acts .saathi-btn small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis} }
 
   /* mobile bottom navigation bar (app-jaisa) */
   .bottomnav{display:none}
@@ -578,7 +581,7 @@ function openMore(){
       ${!ho?tile('🏘️','Colonies',"openColonies()"):''}
       ${isAdmin()?tile('📇','Team WhatsApp numbers',"openTeamPhones()"):''}
       ${tile('🎙️','Saathi (voice)',"openAgent()",true)}
-      ${tile('✍️','Quick Message',"location.href='quick-message.html'",true)}
+      ${tile('✍️','Quick Message',"openQM()",true)}
       ${(!ho&&isAdmin())?tile('📈','Funnel',"openFunnel()"):''}
       ${(!ho&&isAdmin())?tile('🏘️','Colony fix',"openColonyMgr()"):''}
       ${(!ho&&isAdmin())?tile('👥','Dup leads',"openLeadDupes()"):''}
@@ -955,7 +958,7 @@ function sideHTML(){
       <button class="nav-item ${route.view==='reminders'?'on':''}" onclick="tab('reminders')">${IC.bell} Reminders${pending?` <span class="dot">${pending}</span>`:''}</button>
       <button class="nav-item ${route.view==='list'?'on':''}" onclick="tab('list')">${IC.users} Leads</button>
       <button class="nav-item ${route.view==='colonies'?'on':''}" onclick="openColonies()">🏘️ Colonies</button>
-      <button class="nav-item" onclick="location.href='quick-message.html'">✍️ Quick Message</button>
+      <button class="nav-item" onclick="openQM()">✍️ Quick Message</button>
       ${sideColoniesHTML()}
       <button class="nav-item ${route.view==='kanban'?'on':''}" onclick="tab('kanban')">${IC.board} Board</button>
       <button class="nav-item ${route.view==='team'?'on':''}" onclick="openTeam()">${IC.team} Team</button>
@@ -2364,6 +2367,7 @@ function hudFillDraftFor(date){
 }
 let hud = { date: today(), items: [], mine: [], draft: blankDraft(), report:null, editing:false, execFilter:'', mode:'', open:{} };
 // Huddle ka naam LOGGED-IN EMAIL se (device-shared myName se nahi) — taaki har user ko sirf apna kaam dikhe
+function openQM(){ location.href='quick-message.html?n='+encodeURIComponent(hudMyName()||''); }   // login wahi rehta hai (same site) → access code nahi
 function hudMyName(){ const e=(user&&user.email||'').toLowerCase(); return NAME_BY_EMAIL[e] || localStorage.getItem('hudName_'+e) || ''; }
 function hudSetMyName(n){ const e=(user&&user.email||'').toLowerCase(); if(e) localStorage.setItem('hudName_'+e, n); }
 
@@ -3413,7 +3417,10 @@ function homeHTML(){
   return `<div class="main-inner">
     <div class="row" style="align-items:center;gap:12px;flex-wrap:wrap">
       <div class="grow"><h2 class="page-title" style="margin-bottom:2px">${greet}${nm?', '+esc(nm):''} 👋</h2><div class="page-sub">${esc(dayLbl)}${isHoliday(td)?' · 🎉 '+esc(HOLIDAYS[td]):''}</div></div>
-      <button class="saathi-btn" onclick="openAgent()"><span style="font-size:1.25rem">🎙️</span><span><b>Ask Saathi</b><small>talk or type</small></span></button>
+      <div class="home-acts">
+        <button class="saathi-btn" onclick="openAgent()"><span style="font-size:1.25rem">🎙️</span><span><b>Ask Saathi</b><small>talk or type</small></span></button>
+        <button class="saathi-btn qm-btn" onclick="openQM()"><span style="font-size:1.25rem">✍️</span><span><b>Quick Message</b><small>AI se message likho</small></span></button>
+      </div>
     </div>
     ${bdays.length?`<div class="card" style="padding:12px;background:linear-gradient(135deg,#fde68a,#fca5a5);border:none;margin-top:12px"><b>🎉 Today: ${bdays.map(b=>esc(b.name)+(b.type==='anniv'?' 💍':' 🎂')).join(' · ')}</b><div class="tiny">Wish the team!</div></div>`:''}
     <div class="home-grid">

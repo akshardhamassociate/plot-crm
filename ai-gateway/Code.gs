@@ -16,7 +16,8 @@
  *   LOG_SHEET_ID          setup() khud bharega
  *
  * Request  (POST, Content-Type: text/plain):
- *   { action, accessCode, user, tool, payload }
+ *   { action, accessCode | idt, user, tool, payload }
+ *   idt = Plot CRM (Firebase) login token → access code ki zarurat nahi
  * Response: { ok:true, data } | { ok:false, error }
  */
 
@@ -37,14 +38,16 @@ function doPost(e) {
     const raw = (e && e.postData && e.postData.contents) || '{}';
     inLen = raw.length;
     try { req = JSON.parse(raw); } catch (_) { throw userErr_('Request samajh nahi aayi.'); }
-    if (!checkCode_(req.accessCode)) throw userErr_('Access code galat hai. Sahi code daalein.');
+    const email = req.idt ? authEmail_(req.idt) : '';
+    if (!email && !checkCode_(req.accessCode)) throw userErr_(req.idt ? 'Login purana ho gaya — Plot CRM ek baar khol ke wapas aao.' : 'Access code galat hai. Sahi code daalein.');
+    if (!cleanUser_(req.user)) req.user = email.split('@')[0];
     if (!cleanUser_(req.user)) throw userErr_('Apna naam daalein.');
     if (req.action === 'ping') {
       out = { ok: true, data: { pong: true } };
     } else {
       const fn = ACTIONS[req.action];
       if (!fn) throw userErr_(LATER[req.action] ? 'Ye feature Phase ' + LATER[req.action] + ' mein aayega.' : 'Galat action.');
-      rateLimit_(cleanUser_(req.user));
+      rateLimit_(email || cleanUser_(req.user));
       out = { ok: true, data: fn(req.payload || {}, req) };
     }
   } catch (err) {
@@ -60,6 +63,22 @@ function doPost(e) {
 function json_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
 function userErr_(msg) { const e = new Error(msg); e.userMsg = msg; return e; }
 function cleanUser_(u) { return String(u || '').trim().replace(/\s+/g, ' ').slice(0, 40); }
+
+// Plot CRM wala Firebase project (public web key — secret nahi). Token Google se verify, 10 min cache.
+const FB_WEB_KEY = 'AIzaSyCZ_kgx4ErVZjw0YYPyJiCT70DFyE0HUTA';
+function authEmail_(idt) {
+  const cache = CacheService.getScriptCache();
+  const ck = 'idt_' + Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, String(idt))).slice(0, 43);
+  const hit = cache.get(ck); if (hit) return hit;
+  const r = UrlFetchApp.fetch('https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=' + FB_WEB_KEY, {
+    method: 'post', contentType: 'application/json', muteHttpExceptions: true, payload: JSON.stringify({ idToken: String(idt) })
+  });
+  if (r.getResponseCode() !== 200) return '';
+  const u = (JSON.parse(r.getContentText()).users || [])[0];
+  const email = u && u.email && !u.disabled ? String(u.email).toLowerCase() : '';
+  if (email) cache.put(ck, email, 600);
+  return email;
+}
 
 function checkCode_(code) {
   const real = prop_('TEAM_ACCESS_CODE', '');

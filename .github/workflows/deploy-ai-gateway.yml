@@ -1,0 +1,64 @@
+name: Deploy AI Gateway
+
+# ai-gateway/Code.gs main pe push hote hi "AKD AI Gateway" Apps Script me khud deploy — copy-paste nahi.
+# Wahi purana deployment update hota hai, isliye Gateway ka /exec URL nahi badalta.
+# Ek baar setup (secret): GATEWAY_SCRIPT_ID = AKD AI Gateway → Project Settings → Script ID.
+# CLASPRC_JSON wahi hai jo Plot CRM ke deploy me lagta hai (same Google account).
+on:
+  push:
+    branches: [main]
+    paths: ['ai-gateway/Code.gs']
+  workflow_dispatch: {}
+
+concurrency:
+  group: ai-gateway-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      CLASPRC_JSON: ${{ secrets.CLASPRC_JSON }}
+      SCRIPT_ID: ${{ secrets.GATEWAY_SCRIPT_ID }}
+      DEPLOYMENT_ID: AKfycbwz71omYbmbjrg3ykIu2Zv4w984mMA6IcjOSkzRpPF2q35bYeNHARL661EW-8r4uyJL_w   # quick-message.html wala /exec
+    steps:
+      - id: chk
+        run: |
+          if [ -z "$CLASPRC_JSON" ] || [ -z "$SCRIPT_ID" ]; then
+            echo "::warning::GATEWAY_SCRIPT_ID secret set nahi — auto-deploy skip. Tab tak ai-gateway/Code.gs manually paste karo."
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - if: steps.chk.outputs.ok == 'true'
+        uses: actions/checkout@v5
+
+      - if: steps.chk.outputs.ok == 'true'
+        uses: actions/setup-node@v5
+        with:
+          node-version: '20'
+
+      - if: steps.chk.outputs.ok == 'true'
+        name: Pull project, safety checks, swap in Code.gs
+        run: |
+          npm i -g @google/clasp@2.4.2
+          printf '%s' "$CLASPRC_JSON" > ~/.clasprc.json
+          mkdir gas && cd gas
+          printf '{"scriptId":"%s"}' "$SCRIPT_ID" > .clasp.json
+          clasp pull
+          echo "Project files:"; ls -1
+          grep -q '"webapp"' appsscript.json || { echo "::error::appsscript.json me webapp config nahi mila — deploy rok diya (warna /exec URL toot sakta tha)"; exit 1; }
+          extra=$(ls -1 | grep -vE '^(Code\.js|appsscript\.json)$' || true)
+          if [ -n "$extra" ]; then
+            echo "::error::Gateway project me extra files hain: $extra — editor me inhe delete karo (sab kuch Code.gs me hai), phir workflow dobara chalao."
+            exit 1
+          fi
+          cp ../ai-gateway/Code.gs Code.js
+
+      - if: steps.chk.outputs.ok == 'true'
+        name: Push + update existing deployment (same /exec URL)
+        working-directory: gas
+        run: |
+          clasp push -f
+          clasp deploy -i "$DEPLOYMENT_ID" -d "auto ${GITHUB_SHA::7}"
