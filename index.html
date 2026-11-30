@@ -32,7 +32,7 @@
     --r:16px; --side:272px;
   }
   *{box-sizing:border-box}
-  html{-webkit-text-size-adjust:100%}
+  html{-webkit-text-size-adjust:100%;overscroll-behavior-y:none}
   body{margin:0;background-color:var(--bg);
     background:
       radial-gradient(1100px 440px at 50% -150px,#e6e8fb 0%,rgba(230,232,251,0) 72%),
@@ -420,7 +420,9 @@
     .side .nav{display:none}   /* tabs neeche chali gayi — upar sirf brand */
     .bottomnav{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:50;background:#fff;
       border-top:1px solid var(--line);box-shadow:0 -2px 16px rgba(17,24,39,.08);
-      padding:6px 2px calc(6px + env(safe-area-inset-bottom))}
+      padding:6px 2px calc(6px + env(safe-area-inset-bottom));
+      /* Vivo jaise kuch phones ke WebView me scroll karte hi fixed bar neeche khisak ke gayab — apni alag layer pe rakho */
+      -webkit-transform:translate3d(0,0,0);transform:translate3d(0,0,0);will-change:transform;-webkit-backface-visibility:hidden;backface-visibility:hidden}
     .bn-item{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;gap:3px;background:none;
       border:none;padding:5px 1px;color:var(--muted);font-family:inherit;font-size:.6rem;font-weight:700;cursor:pointer;position:relative}
     .bn-item svg{width:22px;height:22px}
