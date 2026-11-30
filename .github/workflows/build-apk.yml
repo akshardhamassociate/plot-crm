@@ -60,7 +60,13 @@ jobs:
         run: npm install
 
       - name: Add Android platform
-        run: npx cap add android && npx cap sync android
+        run: |
+          npx cap add android && npx cap sync android
+          # net na hone par Android ke "Webpage not available" ki jagah apna auto-retry page (server.errorPath)
+          A=android/app/src/main/assets
+          grep -q '"errorPath"' "$A/capacitor.config.json" || { echo "::error::errorPath APK config me nahi gaya"; exit 1; }
+          test -f "$A/public/error.html" || { echo "::error::error.html APK me nahi gaya"; ls "$A/public"; exit 1; }
+          echo "errorPath OK"
 
       - name: App icon
         run: npx capacitor-assets generate --android

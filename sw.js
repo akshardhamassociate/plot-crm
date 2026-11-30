@@ -74,7 +74,7 @@ self.addEventListener('fetch', e => {
           if (res && res.ok) c.put(req, res.clone());
           return res;
         } catch (_) {
-          return (await c.match(req)) || (await c.match(APP_URL));
+          return (await c.match(req)) || (await c.match(req, { ignoreSearch: true })) || (await c.match(APP_URL));
         }
       })());
       return;

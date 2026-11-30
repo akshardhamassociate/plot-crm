@@ -4031,8 +4031,17 @@ let _hiddenAt=0, _hiddenDay='';
 function _onHide(){ _hiddenAt=Date.now(); _hiddenDay=today(); }
 function _onShow(){
   if(!_hiddenAt) return; const long=Date.now()-_hiddenAt>3*3600e3, newDay=_hiddenDay&&_hiddenDay!==today(); _hiddenAt=0;
-  if((long||newDay) && !document.querySelector('.modal-bg')){ location.reload(); return; }
+  if((long||newDay) && !document.querySelector('.modal-bg')){ _reloadWhenOnline(0); return; }
   if(user && !unsub && !isHuddleOnly()) _subLeads();   // connection pehle haar gaya tha → wapas aate hi phir jodo
+}
+// Reload tabhi jab net sach me pahunch raha ho — phone jaagte hi turant reload = Android ka "Webpage not available"
+function _reloadWhenOnline(tries){
+  const again=()=>{ if(tries<40) setTimeout(()=>_reloadWhenOnline(tries+1),3000); };   // ~2 min tak har 3 sec
+  if(navigator.onLine===false){ again(); return; }
+  const ctl=(typeof AbortController!=='undefined')?new AbortController():null, t=setTimeout(()=>{ if(ctl) ctl.abort(); },5000);
+  fetch('version.json?cb='+Date.now(),{cache:'no-store',signal:ctl?ctl.signal:undefined})
+    .then(r=>{ clearTimeout(t); if(r&&r.ok) location.reload(); else again(); })
+    .catch(()=>{ clearTimeout(t); again(); });
 }
 document.addEventListener('visibilitychange',()=>{ document.hidden?_onHide():_onShow(); });
 document.addEventListener('pause',_onHide); document.addEventListener('resume',_onShow);   // Capacitor (APK) events
