@@ -418,6 +418,8 @@
   /* mobile bottom navigation bar (app-jaisa) */
   .bottomnav{display:none}
   @media(max-width:999px){
+    html{font-size:90%}                         /* phone: text + icons thode chhote — bade system font (Vivo) me bhi sab screen me aaye */
+    svg{width:18px;height:18px}
     .side .nav{display:none}   /* tabs neeche chali gayi — upar sirf brand */
     .bottomnav{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:50;background:#fff;
       border-top:1px solid var(--line);box-shadow:0 -2px 16px rgba(17,24,39,.08);
@@ -426,7 +428,7 @@
       -webkit-transform:translate3d(0,0,0);transform:translate3d(0,0,0);will-change:transform;-webkit-backface-visibility:hidden;backface-visibility:hidden}
     .bn-item{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;gap:3px;background:none;
       border:none;padding:5px 1px;color:var(--muted);font-family:inherit;font-size:.6rem;font-weight:700;cursor:pointer;position:relative}
-    .bn-item svg{width:22px;height:22px}
+    .bn-item svg{width:20px;height:20px}
     .bn-item span{white-space:nowrap}
     .bn-item:active{transform:scale(.92)}
     .bn-item.on{color:var(--brand)}
