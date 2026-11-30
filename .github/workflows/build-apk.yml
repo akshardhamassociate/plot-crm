@@ -13,11 +13,11 @@ on:
       versionName:
         description: 'Version (jaise 1.2)'
         required: true
-        default: '1.2'
+        default: '1.3'
       note:
         description: 'Is update me kya naya hai'
         required: false
-        default: 'Mic (Saathi voice) + naya design. IS BAAR (sirf ek baar): pehle purana Plot CRM app uninstall karo, phir ye install karo — warna "App not installed" aayega.'
+        default: 'Naya update — app me Update dabao, uninstall ki zarurat nahi.'
 
 permissions:
   contents: write
