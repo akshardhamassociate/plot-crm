@@ -1671,6 +1671,7 @@ function detailHTML(){
       </div>
       <div class="row" style="gap:11px;margin-top:11px" id="ai_row">
         <button class="btn grow" style="background:linear-gradient(135deg,#127a53,#179a68)" onclick="openAiDraft('${L.id}')">✨ Message banao</button>
+        <button class="btn grow" style="background:#6d28d9" onclick="openAiReply('${L.id}')">💬 Reply aaya</button>
       </div>
       ${tagsCardHTML(L)}
 
@@ -3768,6 +3769,61 @@ function _aiSend(id, elId){
 function _aiPostCall(L, out){
   if(!L || L.optOut || (out!=='nopick' && out!=='think')) return false;
   openAiDraft(L.id, out); return true;
+}
+// 💬 Reply aaya — customer ka reply paste → AI samjhe → "Haan" pe normal follow-up ban jaaye (reminders waise hi chalein)
+const AI_OUT = { positive:'pos', neutral:'think', negative:'no' };
+let _aiR = null;
+function _aiReplyFollowUp(L, r, by){
+  const ok = !!(r.suggestedStatus && stMap[r.suggestedStatus]);
+  return { id: uid(), date: today(), by: by||'', purpose: 'WhatsApp reply', response: r.summary||'',
+    nextDate: r.nextDate||'', nextAction: r.nextAction||'', prev: L.status,
+    next: ok && r.suggestedStatus!==L.status ? r.suggestedStatus : L.status,
+    out: AI_OUT[r.sentiment] || 'think', ai: true };
+}
+function openAiReply(id){
+  const L = leads.find(x=>x.id===id); if(!L) return;
+  _aiR = null;
+  modal(`<h2>💬 Reply aaya</h2><div class="msub">${esc(L.name)} ka WhatsApp reply yahan paste karo — AI samjha ke agla kadam batayega</div>
+    <div class="field"><textarea id="ai_reply" rows="4" placeholder="Customer ka message copy karke yahan paste karo…"></textarea></div>
+    <button class="btn wide" id="ai_rgo" onclick="_aiAnalyze('${id}')">✨ Samjho</button>
+    <div class="tiny" id="ai_rerr" style="display:none;color:var(--danger);margin-top:8px"></div>
+    <div id="ai_rres"></div>
+    <button class="btn ghost wide" style="margin-top:12px" onclick="this.closest('.modal-bg').remove()">Band karo</button>`);
+}
+async function _aiAnalyze(id){
+  const L = leads.find(x=>x.id===id); if(!L) return;
+  const ta = document.getElementById('ai_reply'), err = document.getElementById('ai_rerr'), res = document.getElementById('ai_rres'), btn = document.getElementById('ai_rgo');
+  const reply = (ta && ta.value || '').trim().slice(0, 3000);
+  if(!reply){ err.textContent = 'Customer ka reply paste karo.'; err.style.display = 'block'; return; }
+  err.style.display = 'none'; btn.disabled = true; btn.textContent = '✨ Samajh raha hai…';
+  res.innerHTML = '<div class="card" style="height:90px;margin-top:10px;opacity:.55;background:#eef0f6"></div>';
+  try{
+    const r = await _aiCall('crm_reply_analyze', { contact: _aiContact(L), reply });
+    _aiR = { id, r };
+    const fu = _aiReplyFollowUp(L, r, '');
+    const mood = { positive:'🙂 Positive', neutral:'😐 Neutral', negative:'🙁 Negative' }[r.sentiment] || '😐 Neutral';
+    const stage = fu.next!==fu.prev ? `${esc((stMap[fu.prev]||{}).l||fu.prev)} → <b>${esc((stMap[fu.next]||{}).l||fu.next)}</b>` : `wahi (${esc((stMap[fu.prev]||{}).l||fu.prev)})`;
+    res.innerHTML = `<div class="card" style="padding:12px;margin-top:10px">
+        <div style="white-space:pre-wrap">${esc(r.summary)}</div>
+        <div class="tiny" style="margin-top:8px;line-height:1.7">Mood: <b>${mood}</b><br>Stage: ${stage}${r.nextDate?`<br>Agla follow-up: <b>${fmtDate(r.nextDate)}</b>`:''}${r.nextAction?`<br>Agla kadam: <b>${esc(r.nextAction)}</b>`:''}</div>
+      </div>
+      ${L.optOut?'':`<div class="card" style="padding:10px 12px;margin-top:10px"><div class="tiny" style="font-weight:800;color:var(--muted);margin-bottom:6px">Agla message</div>
+        <textarea id="ai_rdraft" rows="4" style="width:100%">${esc(r.draft||'')}</textarea>
+        <div class="row" style="gap:8px;margin-top:8px"><button class="btn ghost grow" onclick="_aiCopy('ai_rdraft')">📋 Copy</button>
+        <button class="btn wa grow" onclick="_aiSend('${id}','ai_rdraft')">${IC.wa} WhatsApp</button></div></div>`}
+      <div class="row" style="gap:11px;margin-top:12px"><button class="btn ghost grow" onclick="this.closest('.modal-bg').remove()">Nahi</button>
+        <button class="btn grow" onclick="_aiApplyReply('${id}')">✅ Haan, update</button></div>`;
+  }catch(e){ res.innerHTML = ''; err.textContent = e.message; err.style.display = 'block'; }
+  btn.disabled = false; btn.textContent = '🔁 Dobara samjho';
+}
+async function _aiApplyReply(id){
+  const L = leads.find(x=>x.id===id); if(!L || !_aiR || _aiR.id!==id) return;
+  const fu = _aiReplyFollowUp(L, _aiR.r, hudMyName() || ((user&&user.email)||'').split('@')[0]);
+  L.followUps = L.followUps || []; L.followUps.unshift(fu);
+  L.status = fu.next; L.ts = Date.now(); _aiR = null;
+  await putLead(L);
+  const m = document.querySelector('.modal-bg'); if(m) m.remove();
+  render(); toast('Update ho gaya ✓'); _wonCheck(L, fu.prev);
 }
 // ── /AI CRM ──
 function _postServer(type,record){ if(!AUDIT_URL) return; _idt().then(t=>fetch(AUDIT_URL,{method:'POST',mode:'no-cors',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({type,record,idt:t})})).catch(()=>{}); }

@@ -70,6 +70,39 @@ test('_aiPostCall: nopick/think open the draft, others and STOP leads do not', (
   A.deepEqual(opened, ['L1:nopick', 'L1:think']);
 });
 
+/* Task 5 */
+const R = { summary: 'Interested hai', sentiment: 'positive', suggestedStatus: 'hot', nextDate: '2026-12-03', nextAction: 'Site visit', draft: 'Dhanyavaad' };
+test('_aiReplyFollowUp: valid stage change, follow-up shape', () => {
+  const c = ctx(); const fu = c._aiReplyFollowUp({ status: 'warm' }, R, 'Rupesh');
+  A.equal(fu.prev, 'warm'); A.equal(fu.next, 'hot'); A.equal(fu.out, 'pos'); A.equal(fu.ai, true);
+  A.equal(fu.purpose, 'WhatsApp reply'); A.equal(fu.response, 'Interested hai'); A.equal(fu.nextDate, '2026-12-03');
+  A.equal(fu.nextAction, 'Site visit'); A.equal(fu.by, 'Rupesh'); A.equal(fu.date, '2026-12-01'); A.ok(fu.id);
+});
+test('_aiReplyFollowUp: invalid/empty stage keeps current; negative → no', () => {
+  const c = ctx();
+  A.equal(c._aiReplyFollowUp({ status: 'warm' }, Object.assign({}, R, { suggestedStatus: 'super' }), 'x').next, 'warm');
+  A.equal(c._aiReplyFollowUp({ status: 'warm' }, Object.assign({}, R, { suggestedStatus: '' }), 'x').next, 'warm');
+  A.equal(c._aiReplyFollowUp({ status: 'warm' }, Object.assign({}, R, { sentiment: 'negative' }), 'x').out, 'no');
+  A.equal(c._aiReplyFollowUp({ status: 'warm' }, Object.assign({}, R, { sentiment: 'neutral' }), 'x').out, 'think');
+});
+test('_aiAnalyze: empty reply → inline error, no gateway call', async () => {
+  let calls = 0;
+  const els = { ai_reply: { value: '   ' }, ai_rerr: { textContent: '', style: {} }, ai_rres: { innerHTML: '' }, ai_rgo: { disabled: false, textContent: '' } };
+  const c = ctx({ document: { getElementById: id => els[id] || null }, fetch: async () => { calls++; }, leads: [{ id: 'L1', name: 'Ram', status: 'warm' }] });
+  await c._aiAnalyze('L1');
+  A.equal(calls, 0); A.equal(els.ai_rerr.textContent, 'Customer ka reply paste karo.');
+});
+test('_aiAnalyze: reply over 3000 chars is sliced before sending', async () => {
+  let body;
+  const els = { ai_reply: { value: 'y'.repeat(4000) }, ai_rerr: { textContent: '', style: {} }, ai_rres: { innerHTML: '' }, ai_rgo: { disabled: false, textContent: '' } };
+  const c = ctx({ document: { getElementById: id => els[id] || null }, IC: { wa: '' }, fmtDate: d => d,
+    fetch: async (u, o) => { body = JSON.parse(o.body); return { json: async () => ({ ok: true, data: R }) }; },
+    leads: [{ id: 'L1', name: 'Ram', status: 'warm', followUps: [] }] });
+  await c._aiAnalyze('L1');
+  A.equal(body.action, 'crm_reply_analyze'); A.equal(body.payload.reply.length, 3000);
+  A.ok(els.ai_rres.innerHTML.includes('Interested hai'));
+});
+
 (async () => {
   let fail = 0;
   for (const [n, f] of tests) { try { await f(); console.log('ok  ', n); } catch (e) { fail++; console.log('FAIL', n, '\n     ', e.message); } }
