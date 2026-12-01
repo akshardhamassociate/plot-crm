@@ -24,8 +24,8 @@
 const P = PropertiesService.getScriptProperties();
 function prop_(k, d) { const v = P.getProperty(k); return v === null || v === '' ? d : v; }
 
-const ACTIONS = { rewrite: actRewrite_ };
-const LATER = { crm_draft: 2, crm_reply_analyze: 2, story_find: 2, story_create: 2, crm_plan: 3, extract_image: 4 };
+const ACTIONS = { rewrite: actRewrite_, crm_draft: actCrmDraft_, crm_reply_analyze: actCrmReply_ };
+const LATER = { story_find: 2, story_create: 2, crm_plan: 3, extract_image: 4 };
 
 /* ───────────── HTTP ───────────── */
 
@@ -281,6 +281,99 @@ function actRewrite_(p, req) {
   }, o => o && ['short', 'medium', 'detailed'].every(k => typeof o[k] === 'string' && o[k].trim()));
 
   return { short: out.short.trim(), medium: out.medium.trim(), detailed: out.detailed.trim() };
+}
+
+/* ───────────── Actions: Plot CRM (crm_draft, crm_reply_analyze) ───────────── */
+
+const CONTACT_LABELS = [
+  ['name', 'Name'], ['type', 'Contact type'], ['statusLabel', 'Stage'], ['colony', 'Interested colony/project'],
+  ['city', 'Lives in'], ['occupation', 'Occupation'], ['need', 'Need / requirement'], ['family', 'Family / context'],
+  ['relNotes', 'Relationship notes'], ['personalDates', 'Personal dates / events'], ['lineOfAction', 'Line of action (what we want from this relationship)']
+];
+const OUT_LABELS = { pos: 'positive', think: 'thinking / undecided', no: 'not interested', nopick: 'did not pick up' };
+
+function contactBlock_(c) {
+  const lines = CONTACT_LABELS.map(([k, l]) => c[k] ? l + ': ' + String(c[k]).slice(0, 400) : '').filter(Boolean);
+  const h = (Array.isArray(c.history) ? c.history : []).slice(0, 5).map(x =>
+    '- ' + [x.date, x.purpose, x.response, x.out ? '(' + (OUT_LABELS[x.out] || x.out) + ')' : ''].filter(Boolean).map(v => String(v).slice(0, 300)).join(' · '));
+  return lines.join('\n') + (h.length ? '\nRecent interactions (newest first):\n' + h.join('\n') : '');
+}
+
+const CRM_RULES = [
+  'You help the Akshardham Associates team (residential plot/colony developer in Rajasthan — Jhalawar, Kota, Khanpur) write the NEXT WhatsApp message to one contact from their CRM.',
+  '',
+  'HARD RULES',
+  '1. Use ONLY facts from the contact details below. NEVER invent prices, plot sizes, dates, times, offers, promises, phone numbers or names. Do not mention or guess any price. No placeholders like [Name] or [Date].',
+  '2. Write AS the team member (first person) TO the contact. Output only the message text.',
+  '3. Customers: very polite ("ji", "aap"), warm, never pushy — a follow-up means finishing what was started, offer help, leave the door open. Agents/partners/referrers/sarpanch: respectful, appreciative, motivating, "saath milkar". Vendors: polite but clear.',
+  '4. Never blame the contact. If they missed a call, assume they got busy.',
+  '5. If the contact is in trouble (illness, family issue), show empathy first.',
+  '6. Use the stage and recent interactions to decide what to say next; do not repeat the previous message.'
+].join('\n');
+
+function crmContact_(p) {
+  const c = p && typeof p.contact === 'object' && p.contact ? p.contact : {};
+  if (!String(c.name || '').trim()) throw userErr_('Lead ka naam nahi mila.');
+  return c;
+}
+
+function actCrmDraft_(p, req) {
+  const c = crmContact_(p);
+  const lang = pick_(LANGS, p.language, 'hinglish');
+  const extra = [];
+  if (p.outcome === 'nopick') extra.push('Situation: Call was not picked just now. Send a short, polite note — no blame ("aap shayad vyast honge"), ask them to call back when free.');
+  if (p.outcome === 'think') extra.push('Situation: On the call just now they said they will think / decide later. Thank them, gently keep the conversation open, offer help with any question.');
+  if (p.hint) extra.push('Sender wants this message to be about: ' + String(p.hint).slice(0, 300));
+  if (c.type === 'Colonizer') extra.push('End with this exact line: "Agar ye jaankari nahi chahiye to STOP likh dein, hum bhejna band kar denge."');
+
+  const system = CRM_RULES + '\n\nCONTACT\n' + contactBlock_(c) + '\n\nTHIS MESSAGE\n' + extra.concat([
+    'Language: ' + LANGS[lang],
+    'Emoji: at most 1–2, only if natural',
+    'Sender name: ' + cleanUser_(req.user)
+  ]).join('\n') + '\n\nOUTPUT: JSON {"short": "...", "medium": "...", "detailed": "..."} — short 1–2 lines, medium 3–4 lines, detailed ~80–110 words. Same facts in all three.';
+
+  const out = callJSON_({
+    system: system, messages: [{ role: 'user', content: 'Is contact ke liye agla WhatsApp message banao.' }], maxTokens: 1500, temperature: 0.7
+  }, o => o && ['short', 'medium', 'detailed'].every(k => typeof o[k] === 'string' && o[k].trim()));
+  return { short: out.short.trim(), medium: out.medium.trim(), detailed: out.detailed.trim() };
+}
+
+const CRM_STATUSES = ['fresh', 'warm', 'visit', 'nurture', 'hot', 'booked', 'lost'];
+
+function addDaysIST_(n) {
+  const ymd = today_().split('-').map(Number);
+  return new Date(Date.UTC(ymd[0], ymd[1] - 1, ymd[2] + n)).toISOString().slice(0, 10);
+}
+
+function actCrmReply_(p, req) {
+  const c = crmContact_(p);
+  const reply = String(p.reply || '').trim().slice(0, 3000);
+  if (!reply) throw userErr_('Customer ka reply paste karo.');
+  const system = CRM_RULES + '\n\nCONTACT\n' + contactBlock_(c) + '\n\nTASK\n' + [
+    'The contact just sent the WhatsApp reply given by the user. Analyse it for the team member.',
+    'Return JSON with exactly these keys:',
+    '"summary": 1–2 lines in simple Hinglish — what the contact is saying / wants',
+    '"sentiment": "positive" | "neutral" | "negative"',
+    '"suggestedStatus": one of fresh (Suspect), warm (Prospect), visit (Visitor), nurture (Nurture), hot (Hot — ready to buy soon), booked (Won), lost (Lost), or "" if no change. Only change when the reply clearly shows it.',
+    '"nextDays": whole number of days from today for the next follow-up (0–60), or null if none needed',
+    '"nextAction": short Hinglish next step (e.g. "Site visit fix karna")',
+    '"draft": the next WhatsApp reply to send them, in Hinglish, following the hard rules'
+  ].join('\n') + '\nCurrent stage: ' + (c.statusLabel || c.status || 'unknown') + '\nSender name: ' + cleanUser_(req.user);
+
+  const o = callJSON_({
+    system: system, messages: [{ role: 'user', content: 'Contact ka reply:\n"""\n' + reply + '\n"""' }], maxTokens: 1200, temperature: 0.4
+  }, x => x && typeof x.summary === 'string' && x.summary.trim() && typeof x.draft === 'string' && x.draft.trim());
+
+  const nd = Number(o.nextDays);
+  const days = o.nextDays === null || o.nextDays === undefined || o.nextDays === '' || isNaN(nd) ? null : Math.max(0, Math.min(60, Math.round(nd)));
+  return {
+    summary: o.summary.trim(),
+    sentiment: ['positive', 'neutral', 'negative'].indexOf(o.sentiment) >= 0 ? o.sentiment : 'neutral',
+    suggestedStatus: CRM_STATUSES.indexOf(o.suggestedStatus) >= 0 ? o.suggestedStatus : '',
+    nextDate: days === null ? '' : addDaysIST_(days),
+    nextAction: String(o.nextAction || '').trim().slice(0, 200),
+    draft: o.draft.trim()
+  };
 }
 
 /* ───────────── Editor se ek baar chalao ───────────── */

@@ -1,0 +1,103 @@
+const fs=require('fs'),vm=require('vm');
+const src=fs.readFileSync(process.argv[2]||require('path').join(__dirname,'Code.gs'),'utf8');
+function make(props, responder){
+  const rows=[], cache={}, calls=[];
+  const ctx={console:{log(){},warn(){},error(){}},
+    PropertiesService:{getScriptProperties:()=>({getProperty:k=>props[k]??null,setProperty:(k,v)=>props[k]=v})},
+    ContentService:{MimeType:{JSON:'j'},createTextOutput:s=>({s,setMimeType(){return this}})},
+    LockService:{getScriptLock:()=>({waitLock(){},releaseLock(){}})},
+    CacheService:{getScriptCache:()=>({get:k=>cache[k]??null,put:(k,v)=>cache[k]=v})},
+    Utilities:{formatDate:()=>'2026-12-01',sleep(){},base64EncodeWebSafe:s=>'h'+String(s),computeDigest:(a,s)=>s,DigestAlgorithm:{}},
+    SpreadsheetApp:{openById:()=>({getSheetByName:()=>({appendRow:r=>rows.push(r)})})},
+    UrlFetchApp:{fetch:(url,o)=>{calls.push({url,body:JSON.parse(o.payload),headers:o.headers});const [code,body]=responder(calls.length,url,JSON.parse(o.payload));return {getResponseCode:()=>code,getContentText:()=>typeof body==='string'?body:JSON.stringify(body)}}}};
+  vm.createContext(ctx);vm.runInContext(src,ctx);
+  const post=o=>JSON.parse(ctx.doPost({postData:{contents:JSON.stringify(o)}}).s);
+  return {post,rows,calls,ctx};
+}
+const P={TEAM_ACCESS_CODE:'akd123',GEMINI_API_KEY:'k',LOG_SHEET_ID:'x',DAILY_LIMIT_PER_USER:'3'};
+const good={short:'Namaste ji',medium:'m',detailed:'d'};
+const gem=t=>({candidates:[{content:{parts:[{text:t}]}}]});
+const A=require('assert');
+// bad code
+let g=make({...P},()=>[200,gem(JSON.stringify(good))]);
+A.equal(g.post({action:'rewrite',accessCode:'no',user:'K',payload:{text:'x'}}).error,'Access code galat hai. Sahi code daalein.');
+A.equal(g.post({action:'ping',accessCode:'akd123',user:''}).ok,false);
+A.equal(g.post({action:'ping',accessCode:'akd123',user:'K'}).ok,true);
+A.match(g.post({action:'crm_plan',accessCode:'akd123',user:'K'}).error,/Phase 3/);
+A.match(g.post({action:'rewrite',accessCode:'akd123',user:'K',payload:{text:'  '}}).error,/likho/);
+// success + prompt content
+let r=g.post({action:'rewrite',accessCode:'akd123',user:'Kamna',tool:'quick-message',payload:{text:'main aaj chhutti pe',language:'hindi',recipient:'office',type:'leave',emoji:true,recipientName:'Sharma'}});
+A.deepEqual(r,{ok:true,data:good});
+const b=g.calls.at(-1).body;
+A.ok(b.systemInstruction.parts[0].text.includes('Devanagari script ONLY'));
+A.ok(b.systemInstruction.parts[0].text.includes('Sender name: Kamna'));
+A.ok(b.systemInstruction.parts[0].text.includes('Sharma ji'));
+A.equal(b.generationConfig.responseMimeType,'application/json');
+A.equal(b.generationConfig.thinkingConfig.thinkingBudget,0);
+A.equal(g.calls.at(-1).headers['x-goog-api-key'],'k');
+A.ok(!g.calls.at(-1).url.includes('key='));
+// rate limit 3 (1 rewrite already counted, failed-validation empty text didn't hit limit)
+g.post({action:'rewrite',accessCode:'akd123',user:'Kamna',payload:{text:'a'}});g.post({action:'rewrite',accessCode:'akd123',user:'kamna',payload:{text:'a'}});
+A.match(g.post({action:'rewrite',accessCode:'akd123',user:'Kamna',payload:{text:'a'}}).error,/limit/);
+// log rows
+A.equal(g.rows.length,9); A.equal(g.rows[5][1],'Kamna'); A.equal(g.rows[5][6],'ok'); A.match(g.rows[0][6],/^error/);
+// bad JSON then good → retry
+g=make({...P},n=>[200,gem(n===1?'not json':'```json\n'+JSON.stringify(good)+'\n```')]);
+A.equal(g.post({action:'rewrite',accessCode:'akd123',user:'K',payload:{text:'a'}}).ok,true); A.equal(g.calls.length,2);
+// busy: 503,503 then fallback model
+g=make({...P},n=>n<3?[503,'overloaded']:[200,gem(JSON.stringify(good))]);
+A.equal(g.post({action:'rewrite',accessCode:'akd123',user:'K',payload:{text:'a'}}).ok,true);
+A.ok(g.calls[2].url.includes('gemini-2.0-flash'));
+// hard error → friendly msg, real error in log
+g=make({...P},()=>[400,'API key not valid']);
+r=g.post({action:'rewrite',accessCode:'akd123',user:'K',payload:{text:'a'}});
+A.equal(r.error,'AI abhi busy hai, 1 minute baad try karein.'); A.match(g.rows[0][6],/API key not valid/); A.equal(r._log,undefined);
+// claude provider
+g=make({...P,AI_PROVIDER:'claude',CLAUDE_API_KEY:'c'},()=>[200,{content:[{type:'text',text:JSON.stringify(good)}]}]);
+A.equal(g.post({action:'rewrite',accessCode:'akd123',user:'K',payload:{text:'a'}}).ok,true);
+A.equal(g.calls[0].body.model,'claude-haiku-5-5'); A.equal(g.calls[0].headers['x-api-key'],'c'); A.match(g.calls[0].body.system,/ONLY one valid JSON/);
+// no access code configured → reject
+g=make({GEMINI_API_KEY:'k',LOG_SHEET_ID:'x'},()=>[200,gem('{}')]);
+A.equal(g.post({action:'ping',accessCode:'',user:'K'}).ok,false);
+console.log('gateway tests OK');
+// Firebase idt instead of access code
+{
+ let n=0;
+ const g2=make({...P},(i,url)=>url.includes('identitytoolkit')?[200,{users:[{email:'Rupesh@x.com'}]}]:[200,gem(JSON.stringify(good))]);
+ A.equal(g2.post({action:'rewrite',idt:'tok',user:'Rupesh',payload:{text:'a'}}).ok,true);
+ A.equal(g2.post({action:'ping',idt:'tok',user:''}).ok,true);   // naam email se
+ A.equal(g2.rows[1][1],'rupesh');
+ const g3=make({...P},(i,url)=>url.includes('identitytoolkit')?[400,'bad']:[200,gem('{}')]);
+ A.match(g3.post({action:'ping',idt:'bad',user:'X'}).error,/Login purana/);
+ A.equal(g3.post({action:'ping',idt:'bad',accessCode:'akd123',user:'X'}).ok,true);   // code fallback
+ console.log('idt tests OK');
+}
+// ── Phase 2A: crm_draft + crm_reply_analyze ──
+{
+ const idtOk=(i,url)=>url.includes('identitytoolkit')?[200,{users:[{email:'k@x.com'}]}]:null;
+ const C={name:'Ramesh Sharma',type:'Agent/Partner',status:'warm',statusLabel:'Prospect',colony:'Vinayak Residency',lineOfAction:'Raghavendra se milwana',history:[{date:'2026-11-28',purpose:'Plot',response:'2 din baad',out:'think'}]};
+ // draft
+ let g=make({...P},(i,url,b)=>idtOk(i,url)||[200,gem(JSON.stringify(good))]);
+ let r=g.post({action:'crm_draft',idt:'t',user:'K',payload:{contact:C}});
+ A.deepEqual(r,{ok:true,data:good});
+ let sys=g.calls.at(-1).body.systemInstruction.parts[0].text;
+ A.ok(sys.includes('Ramesh Sharma')&&sys.includes('Prospect')&&sys.includes('Raghavendra se milwana'),'contact in prompt');
+ A.ok(sys.includes('Do not mention or guess any price'),'no price rule');
+ A.ok(!sys.includes('Call was not picked'));
+ g.post({action:'crm_draft',idt:'t',user:'K',payload:{contact:C,outcome:'nopick'}});
+ A.ok(g.calls.at(-1).body.systemInstruction.parts[0].text.includes('Call was not picked'),'nopick hint');
+ A.equal(g.post({action:'crm_draft',idt:'t',user:'K',payload:{contact:{}}}).error,'Lead ka naam nahi mila.');
+ // reply analyze
+ const ans=o=>(i,url)=>idtOk(i,url)||[200,gem(JSON.stringify(Object.assign({summary:'Interested hai',sentiment:'positive',suggestedStatus:'hot',nextDays:2,nextAction:'Site visit',draft:'Dhanyavaad ji'},o)))];
+ g=make({...P},ans({}));
+ A.equal(g.post({action:'crm_reply_analyze',idt:'t',user:'K',payload:{contact:C,reply:'  '}}).error,'Customer ka reply paste karo.');
+ r=g.post({action:'crm_reply_analyze',idt:'t',user:'K',payload:{contact:C,reply:'x'.repeat(5000)}});
+ A.equal(r.ok,true); A.deepEqual(r.data,{summary:'Interested hai',sentiment:'positive',suggestedStatus:'hot',nextDate:'2026-12-03',nextAction:'Site visit',draft:'Dhanyavaad ji'});
+ const um=g.calls.at(-1).body.contents[0].parts[0].text; A.ok(um.includes('x'.repeat(3000))&&!um.includes('x'.repeat(3001)),'reply sliced to 3000');
+ g=make({...P},ans({suggestedStatus:'super',nextDays:90,sentiment:'angry'}));
+ r=g.post({action:'crm_reply_analyze',idt:'t',user:'K',payload:{contact:C,reply:'nahi chahiye'}}).data;
+ A.equal(r.suggestedStatus,''); A.equal(r.nextDate,'2027-01-30'); A.equal(r.sentiment,'neutral');
+ g=make({...P},ans({nextDays:null}));
+ A.equal(g.post({action:'crm_reply_analyze',idt:'t',user:'K',payload:{contact:C,reply:'ok'}}).data.nextDate,'');
+ console.log('crm tests OK');
+}
