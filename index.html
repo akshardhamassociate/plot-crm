@@ -1679,6 +1679,8 @@ function detailHTML(){
           :`<div class="tiny" style="color:var(--muted);margin-top:7px">Plan abhi set nahi hua${canEditLOA()?' — "Set" dabao':' (sirf Krishan Sir/Rashid Ji set karte)'}.</div>`}
         </div>`; })()}
 
+      ${relCardHTML(L)}
+
       <div class="sec">Lead details ${badge(L.status)}</div>
       <div class="card" style="padding:4px 15px">
         ${kv('Occupation',L.occupation)}${kv('Address (gaon / shehar)',L.city)}${L.colony?`<div class="kv"><b>Colony / Project</b><span class="grow"><a href="#" onclick="openColony(${esc(JSON.stringify(L.colony.trim()))});return false" style="color:var(--brand);font-weight:700">${esc(L.colony)} ›</a></span></div>`:''}
@@ -3652,6 +3654,55 @@ const _myName = () => hudMyName() || _crmName();
 const _emailOf = name => Object.keys(NAME_BY_EMAIL).find(e=>NAME_BY_EMAIL[e]===name) || '';
 const leadLink = id => PUBLIC_URL + '#lead=' + encodeURIComponent(id);
 // Apps Script ko POST (login token ke saath) — jawab ki zarurat nahi
+// ── AI CRM ──  (AI Gateway: crm_draft / crm_reply_analyze — Plot CRM login se, key server pe)
+const GATEWAY_URL = 'https://script.google.com/macros/s/AKfycbwz71omYbmbjrg3ykIu2Zv4w984mMA6IcjOSkzRpPF2q35bYeNHARL661EW-8r4uyJL_w/exec';
+const CONTACT_TYPES = ['Customer Lead','Agent/Partner','Referrer','Colonizer','Legal/Conversion','Sarpanch/Influencer','Trainer/Other service','Vendor/Thekedar'];
+async function _aiCall(action, payload){
+  const ctl = new AbortController(), t = setTimeout(()=>ctl.abort(), 35000);
+  let r;
+  try{
+    r = await fetch(GATEWAY_URL, { method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'}, signal:ctl.signal,
+      body: JSON.stringify({ action, idt: await _idt(), user: hudMyName() || ((user&&user.email)||'').split('@')[0], tool:'plot-crm', payload }) });
+  }catch(e){ throw new Error(e && e.name==='AbortError' ? 'Bahut der lag gayi — net check karke dobara try karo.' : 'Internet nahi mil raha — net check karke dobara try karo.'); }
+  finally{ clearTimeout(t); }
+  let j; try{ j = await r.json(); }catch(_){ throw new Error('AI abhi busy hai, 1 minute baad try karein.'); }
+  if(!j || !j.ok) throw new Error((j && j.error) || 'Kuch gadbad hui, dobara try karo.');
+  return j.data;
+}
+// AI ko sirf zaroori jaankari — number, recording, photo kabhi nahi
+function _aiContact(L){
+  const n = L.need || {};
+  const need = [['Timeline',n.timeline],['Budget',n.budget],['Purpose',n.purpose],['Funding',n.ready],['Remarks',n.remarks],['Preferred plot',L.plot],['Size',L.size]]
+    .filter(x=>x[1]).map(x=>x[0]+': '+x[1]).join('; ');
+  return { name: L.name||'', type: L.contactType||'Customer Lead', status: L.status||'', statusLabel: (stMap[L.status]&&stMap[L.status].l)||L.status||'',
+    colony: L.colony||'', city: L.city||'', occupation: L.occupation||'', need, family: L.family||'',
+    relNotes: L.relNotes||'', personalDates: L.personalDates||'', lineOfAction: L.lineOfAction||'',
+    history: (L.followUps||[]).slice(0,5).map(f=>({ date:f.date||'', purpose:f.purpose||'', response:f.response||'', out:f.out||'' })) };
+}
+function relCardHTML(L){
+  const rows = [['Contact type', L.contactType||''],['Rishta notes', L.relNotes||''],['Zaroori tarikhein', L.personalDates||''],['Last AI message', L.lastAiMsgDate?fmtDate(L.lastAiMsgDate):'']].filter(r=>r[1]);
+  return `<div class="sec"><span class="grow">🤝 Rishta ${L.optOut?'<span class="hm-pill dn" style="margin-left:6px">🚫 STOP bola</span>':''}</span>
+      <button class="btn ghost sm" onclick="openRel('${L.id}')">${rows.length||L.optOut?'Edit':'Fill'}</button></div>
+    <div class="card" style="padding:4px 15px">${rows.length? rows.map(r=>kv(r[0],r[1])).join('') :
+      `<div class="tiny" style="padding:14px 0">Ye kaun hai, kaisa rishta hai — bharoge to AI aur achha message banayega.</div>`}</div>`;
+}
+function openRel(id){
+  const L = leads.find(x=>x.id===id); if(!L) return;
+  modal(`<h2>🤝 Rishta</h2><div class="msub">${esc(L.name)} — AI isi se message ka tone tay karega</div>
+    <div class="field"><label>Contact type</label><select id="r_type">${CONTACT_TYPES.map(t=>`<option ${t===(L.contactType||'Customer Lead')?'selected':''}>${esc(t)}</option>`).join('')}</select></div>
+    <div class="field"><label>Rishta notes</label><textarea id="r_notes" rows="2" placeholder="Jaise: active hain, links achhe hain, par moody">${esc(L.relNotes||'')}</textarea></div>
+    <div class="field"><label>Zaroori tarikhein</label><textarea id="r_dates" rows="2" placeholder="Jaise: 26 Jan ko exam · bhai hospital mein">${esc(L.personalDates||'')}</textarea></div>
+    <label style="display:flex;gap:8px;align-items:center;text-transform:none;font-size:.88rem;color:var(--ink);margin:4px 0 14px"><input type="checkbox" id="r_opt" style="width:auto" ${L.optOut?'checked':''}> 🚫 Isne STOP bola hai — AI marketing message nahi banayega</label>
+    <div class="row" style="gap:11px"><button class="btn ghost grow" onclick="this.closest('.modal-bg').remove()">Cancel</button>
+    <button class="btn grow" onclick="saveRel('${id}')">Save</button></div>`);
+}
+function saveRel(id){
+  const L = leads.find(x=>x.id===id); if(!L) return;
+  L.contactType = val('r_type'); L.relNotes = val('r_notes'); L.personalDates = val('r_dates');
+  L.optOut = !!(document.getElementById('r_opt')||{}).checked; L.ts = Date.now();
+  putLead(L); const m=document.querySelector('.modal-bg'); if(m) m.remove(); render();
+}
+// ── /AI CRM ──
 function _postServer(type,record){ if(!AUDIT_URL) return; _idt().then(t=>fetch(AUDIT_URL,{method:'POST',mode:'no-cors',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({type,record,idt:t})})).catch(()=>{}); }
 async function _copyText(t){
   try{ await navigator.clipboard.writeText(t); toast('Copied ✓'); return; }catch(e){}
