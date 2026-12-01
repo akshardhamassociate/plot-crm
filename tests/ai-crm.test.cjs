@@ -59,6 +59,17 @@ test('openAiDraft: STOP (optOut) lead → no gateway call, shows STOP text', asy
   A.equal(calls, 0); A.ok(shown.includes('Isne STOP bola hai — AI message nahi banega.'));
 });
 
+/* Task 4 */
+test('_aiPostCall: nopick/think open the draft, others and STOP leads do not', () => {
+  const opened = [];
+  const c = ctx(); c.openAiDraft = (id, out) => opened.push(id + ':' + out);
+  A.equal(c._aiPostCall({ id: 'L1' }, 'nopick'), true);
+  A.equal(c._aiPostCall({ id: 'L1' }, 'think'), true);
+  ['pos', 'no', '', undefined].forEach(o => A.equal(c._aiPostCall({ id: 'L1' }, o), false));
+  A.equal(c._aiPostCall({ id: 'L2', optOut: true }, 'nopick'), false);
+  A.deepEqual(opened, ['L1:nopick', 'L1:think']);
+});
+
 (async () => {
   let fail = 0;
   for (const [n, f] of tests) { try { await f(); console.log('ok  ', n); } catch (e) { fail++; console.log('FAIL', n, '\n     ', e.message); } }

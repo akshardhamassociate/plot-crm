@@ -2071,6 +2071,7 @@ async function saveFU(id){
   const m=document.querySelector('.modal-bg'); if(m) m.remove();
   render();
   _wonCheck(L, fu.prev);
+  if(!document.querySelector('.modal-bg')) _aiPostCall(L, fu.out);
 }
 
 // ── Booking / Deal popup — status "Won" (booked) pe khulta hai, actual plots+value capture ──
@@ -3762,6 +3763,11 @@ function _aiSend(id, elId){
   window.open(_aiWaUrl(L.mobile, el.value), '_blank');
   _aiMarkSent(L, el.value, hudMyName() || ((user&&user.email)||'').split('@')[0]);
   L.ts = Date.now(); putLead(L);
+}
+// Call ke baad: "Nahi uthaya" / "Soch raha" → turant polite message ka draft (STOP walon ko nahi)
+function _aiPostCall(L, out){
+  if(!L || L.optOut || (out!=='nopick' && out!=='think')) return false;
+  openAiDraft(L.id, out); return true;
 }
 // ── /AI CRM ──
 function _postServer(type,record){ if(!AUDIT_URL) return; _idt().then(t=>fetch(AUDIT_URL,{method:'POST',mode:'no-cors',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({type,record,idt:t})})).catch(()=>{}); }
