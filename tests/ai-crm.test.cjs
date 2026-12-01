@@ -39,6 +39,26 @@ test('_aiCall: network failure → friendly message', async () => {
   await A.rejects(c._aiCall('crm_draft', {}), { message: 'Internet nahi mil raha — net check karke dobara try karo.' });
 });
 
+/* Task 3 */
+test('_aiWaUrl: 10-digit number → that chat, otherwise contact picker', () => {
+  const c = ctx();
+  A.equal(c._aiWaUrl('98290 12345', 'hi'), 'https://wa.me/919829012345?text=hi');
+  A.equal(c._aiWaUrl('+91 98290-12345', 'a b'), 'https://wa.me/919829012345?text=a%20b');
+  A.equal(c._aiWaUrl('123', 'hi'), 'https://wa.me/?text=hi');
+});
+test('_aiMarkSent: newest first, capped at 20, sets lastAiMsgDate', () => {
+  const c = ctx(); const L = { aiMsgs: Array.from({ length: 20 }, (_, i) => ({ text: 'old' + i })) };
+  c._aiMarkSent(L, 'naya', 'Rupesh');
+  A.equal(L.aiMsgs.length, 20); A.equal(L.aiMsgs[0].text, 'naya'); A.equal(L.aiMsgs[0].by, 'Rupesh'); A.equal(L.lastAiMsgDate, '2026-12-01');
+});
+test('openAiDraft: STOP (optOut) lead → no gateway call, shows STOP text', async () => {
+  let calls = 0, shown = '';
+  const c = ctx({ fetch: async () => { calls++; return { json: async () => ({ ok: true, data: {} }) }; },
+    leads: [{ id: 'L1', name: 'Ram', mobile: '9829012345', optOut: true }], modal: h => { shown = h; } });
+  await c.openAiDraft('L1');
+  A.equal(calls, 0); A.ok(shown.includes('Isne STOP bola hai — AI message nahi banega.'));
+});
+
 (async () => {
   let fail = 0;
   for (const [n, f] of tests) { try { await f(); console.log('ok  ', n); } catch (e) { fail++; console.log('FAIL', n, '\n     ', e.message); } }

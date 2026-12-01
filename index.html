@@ -1669,6 +1669,9 @@ function detailHTML(){
         <button class="btn grow" style="background:#0ea5e9" onclick="openWaTemplates('${L.id}')">${IC.wa} WhatsApp Template</button>
         <button class="btn grow" style="background:#f59e0b" onclick="openTag('${L.id}')">🔔 Tag karo</button>
       </div>
+      <div class="row" style="gap:11px;margin-top:11px" id="ai_row">
+        <button class="btn grow" style="background:linear-gradient(135deg,#127a53,#179a68)" onclick="openAiDraft('${L.id}')">✨ Message banao</button>
+      </div>
       ${tagsCardHTML(L)}
 
       ${(()=>{ const loa=L.lineOfAction||'', hist=L.loaHistory||[], last=hist[hist.length-1];
@@ -3701,6 +3704,64 @@ function saveRel(id){
   L.contactType = val('r_type'); L.relNotes = val('r_notes'); L.personalDates = val('r_dates');
   L.optOut = !!(document.getElementById('r_opt')||{}).checked; L.ts = Date.now();
   putLead(L); const m=document.querySelector('.modal-bg'); if(m) m.remove(); render();
+}
+// ✨ Message banao — 3 draft, edit, WhatsApp (bhejna hamesha insaan dabata hai)
+const AI_LEN = [['short','Chhota'],['medium','Medium'],['detailed','Detailed']];
+function _aiWaUrl(mobile, text){
+  let d = String(mobile||'').replace(/\D/g,''); if(d.length>10) d = d.replace(/^(91|0)/,'');
+  return 'https://wa.me/' + (d.length===10 ? '91'+d : '') + '?text=' + encodeURIComponent(text);
+}
+function _aiMarkSent(L, text, by){
+  L.aiMsgs = [{ ts: Date.now(), by: by||'', text: String(text).slice(0,1000) }].concat(L.aiMsgs||[]).slice(0,20);
+  L.lastAiMsgDate = today();
+}
+async function openAiDraft(id, outcome){
+  outcome = outcome || '';
+  const L = leads.find(x=>x.id===id); if(!L) return;
+  if(L.optOut){
+    modal(`<h2>✨ Message banao</h2><div class="msub">${esc(L.name)}</div>
+      <div class="card" style="padding:12px;background:#fef2f2;border-color:#fecaca;color:#991b1b">🚫 Isne STOP bola hai — AI message nahi banega.</div>
+      <button class="btn ghost wide" style="margin-top:12px" onclick="this.closest('.modal-bg').remove()">Theek hai</button>`);
+    return;
+  }
+  modal(`<h2>${outcome?'Call ke baad message 🙏':'✨ Message banao'}</h2><div class="msub">${esc(L.name)} · AI ne lead ki jaankari padh ke banaya — bhejne se pehle padh lo</div>
+    ${outcome?'':`<div class="field"><label>Kis baare me? (optional)</label><input id="ai_hint" placeholder="Jaise: site visit ke liye bulana, Diwali ki shubhkamna"></div>`}
+    <button class="btn wide" id="ai_go" onclick="_aiGen('${id}','${outcome}')">✨ Message banao</button>
+    <div class="tiny" id="ai_err" style="display:none;color:var(--danger);margin-top:8px"></div>
+    <div id="ai_res"></div>
+    <button class="btn ghost wide" style="margin-top:12px" onclick="this.closest('.modal-bg').remove()">Band karo</button>`);
+  if(outcome) _aiGen(id, outcome);
+}
+async function _aiGen(id, outcome){
+  const L = leads.find(x=>x.id===id); if(!L) return;
+  const btn = document.getElementById('ai_go'), err = document.getElementById('ai_err'), res = document.getElementById('ai_res');
+  const hintEl = document.getElementById('ai_hint');
+  if(btn){ btn.disabled = true; btn.textContent = '✨ Ban raha hai…'; }
+  if(err) err.style.display = 'none';
+  if(res) res.innerHTML = AI_LEN.map(()=>'<div class="card" style="height:64px;margin-top:10px;opacity:.55;background:#eef0f6"></div>').join('');
+  try{
+    const out = await _aiCall('crm_draft', { contact: _aiContact(L), outcome: outcome||'', hint: hintEl ? hintEl.value.trim() : '' });
+    if(res) res.innerHTML = AI_LEN.map(([k,l])=>`<div class="card" style="padding:10px 12px;margin-top:10px">
+      <div class="tiny" style="font-weight:800;color:var(--muted);margin-bottom:6px">${l}</div>
+      <textarea id="ai_t_${k}" rows="4" style="width:100%">${esc(out[k]||'')}</textarea>
+      <div class="row" style="gap:8px;margin-top:8px"><button class="btn ghost grow" onclick="_aiCopy('ai_t_${k}')">📋 Copy</button>
+      <button class="btn wa grow" onclick="_aiSend('${id}','ai_t_${k}')">${IC.wa} WhatsApp</button></div></div>`).join('');
+  }catch(e){
+    if(res) res.innerHTML = '';
+    if(err){ err.textContent = e.message; err.style.display = 'block'; }
+  }
+  if(btn){ btn.disabled = false; btn.textContent = '🔁 Dobara banao'; }
+}
+function _aiCopy(elId){
+  const el = document.getElementById(elId); if(!el) return;
+  (navigator.clipboard ? navigator.clipboard.writeText(el.value) : Promise.reject()).catch(()=>{ el.select(); document.execCommand('copy'); });
+  toast('Copy ho gaya ✓');
+}
+function _aiSend(id, elId){
+  const L = leads.find(x=>x.id===id), el = document.getElementById(elId); if(!L || !el) return;
+  window.open(_aiWaUrl(L.mobile, el.value), '_blank');
+  _aiMarkSent(L, el.value, hudMyName() || ((user&&user.email)||'').split('@')[0]);
+  L.ts = Date.now(); putLead(L);
 }
 // ── /AI CRM ──
 function _postServer(type,record){ if(!AUDIT_URL) return; _idt().then(t=>fetch(AUDIT_URL,{method:'POST',mode:'no-cors',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({type,record,idt:t})})).catch(()=>{}); }
