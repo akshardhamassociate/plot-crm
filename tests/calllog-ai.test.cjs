@@ -18,3 +18,21 @@ A.ok(!JSON.stringify(p).includes('9829012345'), 'number not sent to AI');
 A.equal(c._clAiWa('98290 12345', 'hi'), 'https://wa.me/919829012345?text=hi');
 A.equal(c._clAiWa('', 'hi'), 'https://wa.me/?text=hi');
 console.log('calllog ai tests OK');
+
+// Final review fixes I3/I4 — DOM stub
+(async () => {
+  const els = { ai_body: { innerHTML: '' }, ai_sub: { textContent: '' } };
+  let calls = 0;
+  const d = { today: () => '2026-12-01', encodeURIComponent, AbortController, setTimeout, clearTimeout, window: {}, me: { name: 'Kamana' },
+    document: { getElementById: id => els[id] || null }, openModal: () => {}, _idt: async () => 'T',
+    fetch: async () => { calls++; throw new TypeError('Failed to fetch'); } };
+  vm.createContext(d); vm.runInContext(html.slice(a, b), d);
+  d.clAiOpen({ name: 'Ramesh', mob: '9829012345' }, 'Plot', '', 'nopick');
+  A.equal(calls, 0, 'I4: no AI call until tapped'); A.ok(els.ai_body.innerHTML.includes('clAiGen()'), 'I4: tap button shown');
+  await d.clAiGen();
+  A.equal(calls, 1);
+  A.ok(els.ai_body.innerHTML.includes('Internet nahi mil raha'), 'I3: friendly network message');
+  A.ok(!els.ai_body.innerHTML.includes('Failed to fetch'), 'I3: no raw error');
+  A.ok(els.ai_body.innerHTML.includes('Dobara banao'), 'I3: retry button');
+  console.log('calllog fix tests OK');
+})().catch(e => { console.error('FAIL', e.message); process.exit(1); });

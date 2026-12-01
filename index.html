@@ -1147,6 +1147,7 @@ async function leadMergeGroup(phone){
     if((!keep.need||!Object.keys(keep.need).length)&&L.need&&Object.keys(L.need).length)keep.need=L.need;
     if(!keep.deal&&L.deal)keep.deal=L.deal;
     ['colony','plot','city','occupation','contactAfter','family','refBy'].forEach(k=>{ if(!keep[k]&&L[k])keep[k]=L[k]; }); });
+  _aiMergeRel(keep, rest);
   keep.ts=Date.now();
   try{
     await putLead(keep);
@@ -3732,7 +3733,6 @@ async function openAiDraft(id, outcome){
     <div class="tiny" id="ai_err" style="display:none;color:var(--danger);margin-top:8px"></div>
     <div id="ai_res"></div>
     <button class="btn ghost wide" style="margin-top:12px" onclick="this.closest('.modal-bg').remove()">Band karo</button>`);
-  if(outcome) _aiGen(id, outcome);
 }
 async function _aiGen(id, outcome){
   const L = leads.find(x=>x.id===id); if(!L) return;
@@ -3765,6 +3765,11 @@ function _aiSend(id, elId){
   _aiMarkSent(L, el.value, hudMyName() || ((user&&user.email)||'').split('@')[0]);
   L.ts = Date.now(); putLead(L);
 }
+// Duplicate merge: STOP kabhi na khoye, rishta ke khane khaali hon to doosri lead se bharo
+function _aiMergeRel(keep, rest){
+  rest.forEach(L=>{ if(L.optOut) keep.optOut = true;
+    ['contactType','relNotes','personalDates','lastAiMsgDate'].forEach(k=>{ if(!keep[k] && L[k]) keep[k] = L[k]; }); });
+}
 // Call ke baad: "Nahi uthaya" / "Soch raha" → turant polite message ka draft (STOP walon ko nahi)
 function _aiPostCall(L, out){
   if(!L || L.optOut || (out!=='nopick' && out!=='think')) return false;
@@ -3775,8 +3780,9 @@ const AI_OUT = { positive:'pos', neutral:'think', negative:'no' };
 let _aiR = null;
 function _aiReplyFollowUp(L, r, by){
   const ok = !!(r.suggestedStatus && stMap[r.suggestedStatus]);
+  const last = (L.followUps||[])[0] || {}, keepOld = !r.nextDate && last.nextDate && last.nextDate >= today();   // purana aage ka reminder bacha rahe
   return { id: uid(), date: today(), by: by||'', purpose: 'WhatsApp reply', response: r.summary||'',
-    nextDate: r.nextDate||'', nextAction: r.nextAction||'', prev: L.status,
+    nextDate: r.nextDate || (keepOld ? last.nextDate : ''), nextAction: r.nextAction || (keepOld ? (last.nextAction||'') : ''), prev: L.status,
     next: ok && r.suggestedStatus!==L.status ? r.suggestedStatus : L.status,
     out: AI_OUT[r.sentiment] || 'think', ai: true };
 }
@@ -3798,9 +3804,9 @@ async function _aiAnalyze(id){
   err.style.display = 'none'; btn.disabled = true; btn.textContent = '✨ Samajh raha hai…';
   res.innerHTML = '<div class="card" style="height:90px;margin-top:10px;opacity:.55;background:#eef0f6"></div>';
   try{
-    const r = await _aiCall('crm_reply_analyze', { contact: _aiContact(L), reply });
+    let r = await _aiCall('crm_reply_analyze', { contact: _aiContact(L), reply });
     _aiR = { id, r };
-    const fu = _aiReplyFollowUp(L, r, '');
+    const fu = _aiReplyFollowUp(L, r, ''); r = Object.assign({}, r, { nextDate: fu.nextDate, nextAction: fu.nextAction });
     const mood = { positive:'🙂 Positive', neutral:'😐 Neutral', negative:'🙁 Negative' }[r.sentiment] || '😐 Neutral';
     const stage = fu.next!==fu.prev ? `${esc((stMap[fu.prev]||{}).l||fu.prev)} → <b>${esc((stMap[fu.next]||{}).l||fu.next)}</b>` : `wahi (${esc((stMap[fu.prev]||{}).l||fu.prev)})`;
     res.innerHTML = `<div class="card" style="padding:12px;margin-top:10px">

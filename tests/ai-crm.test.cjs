@@ -103,6 +103,31 @@ test('_aiAnalyze: reply over 3000 chars is sliced before sending', async () => {
   A.ok(els.ai_rres.innerHTML.includes('Interested hai'));
 });
 
+/* Final review fixes */
+test('fix I1: reply with no next date keeps the existing future reminder', () => {
+  const c = ctx();
+  const L = { status: 'warm', followUps: [{ nextDate: '2026-12-05', nextAction: 'Call karna' }] };
+  const fu = c._aiReplyFollowUp(L, Object.assign({}, R, { nextDate: '', nextAction: '' }), 'x');
+  A.equal(fu.nextDate, '2026-12-05'); A.equal(fu.nextAction, 'Call karna');
+  const old = { status: 'warm', followUps: [{ nextDate: '2026-11-20', nextAction: 'purana' }] };
+  A.equal(c._aiReplyFollowUp(old, Object.assign({}, R, { nextDate: '' }), 'x').nextDate, '');
+  A.equal(c._aiReplyFollowUp(L, R, 'x').nextDate, '2026-12-03');   // AI date wins when given
+});
+test('fix I2: merging duplicates keeps STOP and rishta fields', () => {
+  const c = ctx();
+  const keep = { relNotes: 'mera note' }, rest = [{ optOut: true, contactType: 'Agent/Partner', relNotes: 'doosra', personalDates: '26 Jan', lastAiMsgDate: '2026-11-30' }];
+  c._aiMergeRel(keep, rest);
+  A.equal(keep.optOut, true); A.equal(keep.contactType, 'Agent/Partner'); A.equal(keep.relNotes, 'mera note');
+  A.equal(keep.personalDates, '26 Jan'); A.equal(keep.lastAiMsgDate, '2026-11-30');
+});
+test('fix I4: post-call popup does not call AI until the user taps', async () => {
+  let calls = 0;
+  const c = ctx({ fetch: async () => { calls++; return { json: async () => ({ ok: true, data: {} }) }; },
+    leads: [{ id: 'L1', name: 'Ram', status: 'warm' }], modal: () => {}, document: { getElementById: () => null } });
+  await c.openAiDraft('L1', 'nopick');
+  A.equal(calls, 0);
+});
+
 (async () => {
   let fail = 0;
   for (const [n, f] of tests) { try { await f(); console.log('ok  ', n); } catch (e) { fail++; console.log('FAIL', n, '\n     ', e.message); } }

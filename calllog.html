@@ -1086,19 +1086,32 @@ function _clAiPayload(ctx,purpose,resp,key){
   return { contact:{ name:(ctx&&ctx.name)||'', type:'Customer Lead', history:[{ date:today(), purpose:purpose||'', response:resp||'', out:key }] }, outcome:key };
 }
 function _clAiWa(mob,text){ let d=String(mob||'').replace(/\D/g,''); if(d.length>10) d=d.replace(/^(91|0)/,''); return 'https://wa.me/'+(d.length===10?'91'+d:'')+'?text='+encodeURIComponent(text); }
-async function clAiOpen(ctx,purpose,resp,key){
-  const body=document.getElementById('ai_body'); document.getElementById('ai_sub').textContent=(ctx.name||'')+' · AI bana raha hai — bhejne se pehle padh lo';
-  body.innerHTML='<div style="height:70px;border-radius:12px;background:#eef2f3;margin-top:10px"></div>'; openModal('aiModal');
+// Popup turant khulta hai, AI tabhi chalta hai jab "Message banao" dabao (har no-pick pe quota na jale)
+function clAiOpen(ctx,purpose,resp,key){
+  window._clAiArgs={ctx,purpose,resp,key}; window._clAiMob=(ctx&&ctx.mob)||'';
+  document.getElementById('ai_sub').textContent=((ctx&&ctx.name)||'')+' · bhejne se pehle padh lena';
+  document.getElementById('ai_body').innerHTML='<button class="btn primary sm" onclick="clAiGen()">✨ Message banao</button>';
+  openModal('aiModal');
+}
+async function clAiGen(){
+  const A=window._clAiArgs; if(!A) return;
+  const body=document.getElementById('ai_body');
+  body.innerHTML='<div style="height:70px;border-radius:12px;background:#eef2f3;margin-top:10px"></div>';
+  const ctl=new AbortController(), t=setTimeout(()=>ctl.abort(),35000);
   try{
-    const r=await fetch(GATEWAY_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},
-      body:JSON.stringify({action:'crm_draft',idt:await _idt(),user:(me&&me.name)||'',tool:'call-log',payload:_clAiPayload(ctx,purpose,resp,key)})});
-    const j=await r.json(); if(!j.ok) throw new Error(j.error||'Kuch gadbad hui, dobara try karo.');
-    window._clAiMob=ctx.mob||'';
+    let r;
+    try{ r=await fetch(GATEWAY_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},signal:ctl.signal,
+      body:JSON.stringify({action:'crm_draft',idt:await _idt(),user:(me&&me.name)||'',tool:'call-log',payload:_clAiPayload(A.ctx,A.purpose,A.resp,A.key)})}); }
+    catch(e){ throw new Error(e&&e.name==='AbortError'?'Bahut der lag gayi — net check karke dobara try karo.':'Internet nahi mil raha — net check karke dobara try karo.'); }
+    let j; try{ j=await r.json(); }catch(_){ throw new Error('AI abhi busy hai, 1 minute baad try karein.'); }
+    if(!j||!j.ok) throw new Error((j&&j.error)||'Kuch gadbad hui, dobara try karo.');
     body.innerHTML=[['short','Chhota'],['medium','Medium'],['detailed','Detailed']].map(([k,l])=>`<div style="margin-top:12px"><div style="font-size:12px;font-weight:800;color:var(--slate);margin-bottom:5px">${l}</div>
       <textarea id="ai_t_${k}" rows="4" style="width:100%"></textarea>
       <div style="display:flex;gap:8px"><button class="btn ghost sm" onclick="clAiCopy('ai_t_${k}')">📋 Copy</button><button class="btn primary sm" onclick="clAiWa('ai_t_${k}')">📲 WhatsApp</button></div></div>`).join('');
     ['short','medium','detailed'].forEach(k=>{ document.getElementById('ai_t_'+k).value=j.data[k]||''; });
-  }catch(e){ body.innerHTML='<div style="color:#b42318;font-size:13px;margin-top:10px">'+String(e.message||'Internet nahi mil raha — net check karke dobara try karo.').replace(/</g,'&lt;')+'</div>'; }
+  }catch(e){
+    body.innerHTML='<div style="color:#b42318;font-size:13px;margin-top:10px">'+String(e.message).replace(/</g,'&lt;')+'</div><button class="btn ghost sm" onclick="clAiGen()">🔁 Dobara banao</button>';
+  }finally{ clearTimeout(t); }
 }
 function clAiCopy(id){ const el=document.getElementById(id); (navigator.clipboard?navigator.clipboard.writeText(el.value):Promise.reject()).catch(()=>{el.select();document.execCommand('copy');}); toast('Copy ho gaya ✓'); }
 function clAiWa(id){ window.open(_clAiWa(window._clAiMob,document.getElementById(id).value),'_blank'); }
