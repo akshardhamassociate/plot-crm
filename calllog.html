@@ -429,6 +429,12 @@
   <button onclick="auditShareReport()" style="margin-top:16px;width:100%;padding:12px;border:none;border-radius:12px;background:#22c55e;color:#fff;font:inherit;font-weight:700;font-size:14px">📤 WhatsApp pe Report bhejo</button>
 </div></div>
 
+<div class="modal" id="aiModal"><div class="sheet"><div class="grab"></div>
+  <button class="modal-close-btn" onclick="closeModal('aiModal')" title="Close">✕</button>
+  <div style="font-weight:800;font-size:17px">Call ke baad message 🙏</div>
+  <div style="font-size:12.5px;color:var(--slate);margin:4px 0 6px" id="ai_sub">AI bana raha hai — bhejne se pehle padh lo</div>
+  <div id="ai_body"></div>
+</div></div>
 <div class="modal" id="callModal"><div class="sheet"><div class="grab"></div>
   <button class="modal-close-btn" onclick="closeModal('callModal')" title="Close">✕</button>
   <div class="callhead"><div class="av" id="cl_av">?</div><div><div class="cn" id="cl_name">—</div><div class="cd" id="cl_dur">Call done — fill the details</div></div></div>
@@ -1073,6 +1079,30 @@ function durTxt(s){if(s<60)return s+'s';return Math.floor(s/60)+'m '+(s%60)+'s';
 /* ----- call status segment (Connected / Not Picked / Other) ----- */
 // Call ka nateeja — Daily Synopsis yahi ginta hai. pos/think/no = call lagi (connected), nopick = nahi lagi.
 // Purane logs me 'connected'/'notpicked' bhi ho sakte hain.
+// ── CL AI ──  (call ke baad "Nahi uthaya" / "Soch raha" → AI Gateway se polite message ka draft; bhejna insaan karta hai)
+const GATEWAY_URL='https://script.google.com/macros/s/AKfycbwz71omYbmbjrg3ykIu2Zv4w984mMA6IcjOSkzRpPF2q35bYeNHARL661EW-8r4uyJL_w/exec';
+function _clAiShould(key){ return key==='nopick' || key==='think'; }
+function _clAiPayload(ctx,purpose,resp,key){
+  return { contact:{ name:(ctx&&ctx.name)||'', type:'Customer Lead', history:[{ date:today(), purpose:purpose||'', response:resp||'', out:key }] }, outcome:key };
+}
+function _clAiWa(mob,text){ let d=String(mob||'').replace(/\D/g,''); if(d.length>10) d=d.replace(/^(91|0)/,''); return 'https://wa.me/'+(d.length===10?'91'+d:'')+'?text='+encodeURIComponent(text); }
+async function clAiOpen(ctx,purpose,resp,key){
+  const body=document.getElementById('ai_body'); document.getElementById('ai_sub').textContent=(ctx.name||'')+' · AI bana raha hai — bhejne se pehle padh lo';
+  body.innerHTML='<div style="height:70px;border-radius:12px;background:#eef2f3;margin-top:10px"></div>'; openModal('aiModal');
+  try{
+    const r=await fetch(GATEWAY_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},
+      body:JSON.stringify({action:'crm_draft',idt:await _idt(),user:(me&&me.name)||'',tool:'call-log',payload:_clAiPayload(ctx,purpose,resp,key)})});
+    const j=await r.json(); if(!j.ok) throw new Error(j.error||'Kuch gadbad hui, dobara try karo.');
+    window._clAiMob=ctx.mob||'';
+    body.innerHTML=[['short','Chhota'],['medium','Medium'],['detailed','Detailed']].map(([k,l])=>`<div style="margin-top:12px"><div style="font-size:12px;font-weight:800;color:var(--slate);margin-bottom:5px">${l}</div>
+      <textarea id="ai_t_${k}" rows="4" style="width:100%"></textarea>
+      <div style="display:flex;gap:8px"><button class="btn ghost sm" onclick="clAiCopy('ai_t_${k}')">📋 Copy</button><button class="btn primary sm" onclick="clAiWa('ai_t_${k}')">📲 WhatsApp</button></div></div>`).join('');
+    ['short','medium','detailed'].forEach(k=>{ document.getElementById('ai_t_'+k).value=j.data[k]||''; });
+  }catch(e){ body.innerHTML='<div style="color:#b42318;font-size:13px;margin-top:10px">'+String(e.message||'Internet nahi mil raha — net check karke dobara try karo.').replace(/</g,'&lt;')+'</div>'; }
+}
+function clAiCopy(id){ const el=document.getElementById(id); (navigator.clipboard?navigator.clipboard.writeText(el.value):Promise.reject()).catch(()=>{el.select();document.execCommand('copy');}); toast('Copy ho gaya ✓'); }
+function clAiWa(id){ window.open(_clAiWa(window._clAiMob,document.getElementById(id).value),'_blank'); }
+// ── /CL AI ──
 const CALL_CONNECTED=['pos','think','no','connected'];
 function buildCallStatusSeg(seg,other){
   seg=seg||'cl_status';other=other||'cl_statusOther';
@@ -1136,7 +1166,9 @@ function saveCallModal(){
   const lid=commit({date:today(),cat:getSegCat('cl_segCat','cl_catOther'),name:ctx.name,mob:ctx.mob||'',purpose,resp:document.getElementById('cl_resp').value.trim(),action:document.getElementById('cl_action').value.trim(),next,comment:'',dur:ctx.dur||'',hasRec:!!recFile,callStatus:status.key,callStatusLabel:status.label});
   if(recFile&&lid)saveRec(lid,recFile);
   if(CALL_CONNECTED.includes(status.key))removeContactByMobile(ctx.mob);
+  const resp=document.getElementById('cl_resp').value.trim();
   closeModal('callModal');document.getElementById('cl_recording').value='';toast('Call log saved ✓');renderAll();
+  if(_clAiShould(status.key)) clAiOpen(ctx,purpose,resp,status.key);
 }
 
 /* ================= NEW / EDIT LOG ================= */
