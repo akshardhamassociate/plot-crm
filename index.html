@@ -3720,11 +3720,9 @@ function _storyResHTML(r){
       <div class="field"><label>Kahani (badal sakte ho) · ${esc(_stLab(STORY_STYLE,(r.form||{}).style))} · ${esc(_stLab(STORY_LEN,(r.form||{}).length))}</label>
         <textarea id="st_text" rows="14" style="width:100%;line-height:1.6;font-family:'Noto Sans Devanagari',inherit">${esc(r.story||'')}</textarea></div>
       ${(r.tags||[]).length?`<div class="tiny" style="margin:-4px 0 10px">${r.tags.map(t=>'#'+esc(t)).join(' ')}</div>`:''}
-      <div class="row" style="gap:8px;flex-wrap:wrap">
-        <button class="btn ghost grow" onclick="_storyOtherStyle()">🔁 Doosri style</button>
-        <button class="btn ghost grow" onclick="_storySave('draft')">💾 Draft save</button>
-        <button class="btn grow" onclick="_storySave('review')">📨 Review ke liye bhejo</button>
-      </div>
+      <div class="row" style="gap:8px"><button class="btn ghost grow" onclick="_storyOtherStyle()">🔁 Doosri style</button>
+        <button class="btn ghost grow" onclick="_storySave('draft')">💾 Draft save</button></div>
+      <button class="btn wide" style="margin-top:8px" onclick="_storySave('review')">📨 Review ke liye bhejo</button>
     </div>`;
 }
 async function _storySave(status){
@@ -3763,15 +3761,15 @@ function _stCard(s){
 function storiesHTML(){
   const T = [['make','✍️ Banao'],['list','📋 Stories'],['fav','⭐ Favourites'],['lib','🎬 Library']];
   const f = story.form;
-  const chips = (k, arr) => `<div class="out-seg" style="margin-bottom:12px">${arr.map(([v,l])=>`<button class="${f[k]===v?'on':''}" style="min-width:0" onclick="_stPick('${k}','${v}')">${l}</button>`).join('')}</div>`;
+  const chips = (k, arr, mw) => `<div class="out-seg" style="margin-bottom:12px">${arr.map(([v,l])=>`<button class="${f[k]===v?'on':''}" style="min-width:${mw||0}" onclick="_stPick('${k}','${v}')">${l}</button>`).join('')}</div>`;
   let body = '';
   if(story.tab==='make'){
     body = `<div class="card" style="padding:14px">
-        <label>Kiske liye kahani?</label>${chips('audience', STORY_AUD)}
+        <label>Kiske liye kahani?</label>${chips('audience', STORY_AUD, '30%')}
         <div class="field"><label>Situation — kya atka hai?</label><textarea id="st_situation" rows="3" placeholder="Jaise: log site dekhne nahi aa rahe · customer daam pe confuse hai">${esc(f.situation)}</textarea></div>
         <div class="field"><label>Saamne wale se kya karwana hai?</label><input id="st_goal" value="${esc(f.goal)}" placeholder="Jaise: site visit pe aaye · humse jude"></div>
         <label>Kitni lambi?</label>${chips('length', STORY_LEN)}
-        <label>Style</label>${chips('style', STORY_STYLE)}
+        <label>Style</label>${chips('style', STORY_STYLE, '30%')}
         <details ${f.incident?'open':''}><summary class="tiny" style="font-weight:800;color:var(--brand);cursor:pointer;margin-bottom:8px">＋ Sachchi ghatna (optional)</summary>
           <textarea id="st_incident" rows="4" placeholder="Koi asli kissa ho to likho — AI usi par kahani banayega">${esc(f.incident)}</textarea></details>
         <button class="btn wide" id="st_go" style="margin-top:12px" onclick="_storyGenerate(_storyForm())">✨ Story banao</button>
@@ -3889,6 +3887,34 @@ async function _storyAddVideo(id){
   const u = ((document.getElementById('so_vid')||{}).value||'').trim();
   if(!_storyVideoOk(u)){ _soErr('Sahi link daalo — https:// se shuru hona chahiye.'); return; }
   await _storyWrite(id, { status:'video', videoUrl:u, videoBy:_meEmail(), videoByName: hudMyName()||'', videoAt:Date.now() }, 'Video library me aa gaya 🎬');
+}
+// ⭐ Favourites (AI inhe dekh ke taste samjhe) + 🎬 Video Library
+function _storyFavs(list){
+  return (list||[]).filter(x=>x.fav).sort((a,b)=>(b.ts||0)-(a.ts||0)).slice(0,3)
+    .map(x=>({ title:String(x.title||''), text:String(x.text||'').slice(0,1200) }));
+}
+function _storyLib(list, q){
+  const k = String(q||'').trim().toLowerCase();
+  return (list||[]).filter(x=>x.status==='video' && (!k || [x.title, x.summary, (x.tags||[]).join(' ')].join(' ').toLowerCase().includes(k)));
+}
+async function _storyToggleFav(id){
+  const s = story.list.find(x=>x.id===id); if(!s || !_storyCan('star', s, _meEmail(), isAdmin())) return;
+  await _storyWrite(id, { fav: !s.fav }, s.fav ? 'Favourite se hata di' : '⭐ Favourite ban gayi — AI ab isi taste me likhega');
+}
+function _storyShare(id){
+  const s = story.list.find(x=>x.id===id); if(!s || !s.videoUrl) return;
+  window.open('https://wa.me/?text=' + encodeURIComponent('🎬 ' + (s.title||'') + (s.summary ? '\n\n' + s.summary : '') + '\n\n▶️ ' + s.videoUrl), '_blank');
+}
+function _stLibCard(s){
+  return `<div class="card" style="padding:12px 14px;margin-bottom:10px">
+    <b>${s.fav?'⭐ ':''}${esc(s.title||'Kahani')}</b>
+    ${s.summary?`<div class="tiny" style="margin-top:4px;color:var(--ink)">${esc(s.summary)}</div>`:''}
+    ${(s.tags||[]).length?`<div class="tiny" style="margin-top:4px">${s.tags.map(t=>'#'+esc(t)).join(' ')}</div>`:''}
+    <div class="row" style="gap:8px;margin-top:10px">
+      <a class="plain grow" href="${esc(s.videoUrl||'#')}" target="_blank" rel="noopener"><button class="btn ghost wide">▶️ Video</button></a>
+      <button class="btn wa grow" onclick="_storyShare('${esc(s.id)}')">${IC.wa} WhatsApp</button>
+      <button class="btn ghost" onclick="openStory('${esc(s.id)}')">📖</button>
+    </div></div>`;
 }
 // ── /STORY ──
 // ── AI CRM ──  (AI Gateway: crm_draft / crm_reply_analyze — Plot CRM login se, key server pe)

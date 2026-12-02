@@ -70,6 +70,23 @@ test('_storyVideoOk: only http(s) links', () => {
   A.equal(c._storyVideoOk('javascript:alert(1)'), false); A.equal(c._storyVideoOk(''), false); A.equal(c._storyVideoOk('youtu.be/abc'), false);
 });
 
+/* Task 4 */
+test('_storyFavs: max 3 newest favourites, trimmed', () => {
+  const c = ctx();
+  const list = [{ fav: true, ts: 1, title: 'old', text: 'a' }, { fav: false, ts: 9, title: 'nofav', text: 'b' }, { fav: true, ts: 5, title: 'f5', text: 'x'.repeat(3000) },
+    { fav: true, ts: 7, title: 'f7', text: 'c' }, { fav: true, ts: 6, title: 'f6', text: 'd' }];
+  const f = c._storyFavs(list);
+  A.deepEqual(f.map(x => x.title), ['f7', 'f6', 'f5']); A.equal(f[2].text.length, 1200);
+});
+test('_storyLib: only video stories, case-insensitive search over title/tags/summary', () => {
+  const c = ctx();
+  const list = [{ status: 'video', title: 'Sutradhar', tags: ['Referrer'], summary: '' }, { status: 'approved', title: 'Referrer 2', tags: ['referrer'] },
+    { status: 'video', title: 'Site visit', tags: ['visit'], summary: 'Log aa nahi rahe' }];
+  A.equal(c._storyLib(list, '').length, 2);
+  A.deepEqual(c._storyLib(list, 'referrer').map(x => x.title), ['Sutradhar']);
+  A.deepEqual(c._storyLib(list, 'AA NAHI').map(x => x.title), ['Site visit']);
+});
+
 (async () => {
   let fail = 0;
   for (const [n, f] of tests) { try { await f(); console.log('ok  ', n); } catch (e) { fail++; console.log('FAIL', n, '\n     ', e.message); } }
