@@ -400,7 +400,8 @@ const STORY_SYSTEM = [
   '- Ethical persuasion only. Never fabricate facts presented as true: no invented prices, plot sizes, dates, offers, promises, statistics or named real people. If the user gives a real incident, build on it faithfully; otherwise the story is fictional but realistic.',
   '- Show, don\'t tell. Specific, believable local detail. One core lesson. End with a memorable line and a gentle call to action.',
   '- STRUCTURE: Character → Goal → Conflict → Decision → Action → Transformation → Lesson → Call To Action. The audience member is the hero; Akshardham is the guide.',
-  '- Use only psychological principles that fit naturally (trust building, social proof, loss aversion, future-self visualisation, belonging, reciprocity, hope, fear reduction…).',
+  '- PSYCHOLOGICAL PRINCIPLES (use only what naturally fits): Identity, Curiosity Gap, Loss Aversion, Social Proof, Authority, Commitment & Consistency, Reciprocity, truthful Scarcity, Hope, Fear Reduction, Trust Building, Mental Simulation, Peak-End Effect, Contrast, Future Self Visualization, Belonging, Ownership, Status, Meaning, Purpose.',
+  '- STORY STRATEGY: pick the best-fitting category from [Founder Story, Customer Transformation Story, Failure Story, Lesson Story, Vision Story, Future Story, Case Study, Culture Story, Employee Story, Risk Story, Objection Story, Transformation Story, Social Proof Story, Hero Journey, Metaphor Story, Analogy Story, Historical Story, Personal Story, Decision Story, Problem-Solution Story] and say why it fits the psychological shift needed.',
   '',
   'LANGUAGE: the story is for narration / a video — simple spoken Hindi written in Devanagari script, warm and easy to read aloud. Title in Hindi. Diagnosis lines and summary in simple Hinglish.'
 ].join('\n');
@@ -414,6 +415,8 @@ function actStoryCreate_(p, req) {
   const style = pick_(STORY_STYLES, p.style, 'emotional');
   const aud = STORY_AUD[p.audience] || STORY_AUD.customer;
   const incident = String(p.incident || '').trim().slice(0, 2000);
+  const fb = String(p.feedback || '').trim().slice(0, 800);
+  const pd = p.prevDiagnosis && typeof p.prevDiagnosis === 'object' ? p.prevDiagnosis : null;
   const favs = (Array.isArray(p.favorites) ? p.favorites : []).slice(0, 3)
     .map((f, i) => 'Example ' + (i + 1) + ' — ' + String(f.title || '').slice(0, 120) + ':\n' + String(f.text || '').slice(0, 1200));
 
@@ -425,8 +428,10 @@ function actStoryCreate_(p, req) {
     'Length: about ' + words + ' words of story text (for narration).',
     incident ? 'Real incident to build on (keep its facts, you may change names only if asked):\n' + incident : 'No real incident given — make it fictional but realistic, set in our region.'
   ].join('\n') +
+  (fb ? '\n\nUSER FEEDBACK on your previous diagnosis — revise the diagnosis to address it directly, then rewrite the story to match:\n' + fb +
+    (pd ? '\nPrevious diagnosis: current=' + String(pd.current || '').slice(0, 500) + ' | desired=' + String(pd.desired || '').slice(0, 500) + ' | barrier=' + String(pd.barrier || '').slice(0, 500) + ' | strategy=' + String(pd.strategy || '').slice(0, 500) : '') : '') +
   (favs.length ? '\n\nFAVOURITE STORIES — the owner loved these; match their taste, tone and simplicity (do not copy them):\n' + favs.join('\n\n') : '') +
-  '\n\nOUTPUT: JSON {"title": "...", "diagnosis": {"current": "audience\'s current psychology, 1 line", "barrier": "main psychological barrier, 1 line", "strategy": "story type chosen + why, 1 line"}, "story": "the full story text", "summary": "2 lines", "tags": ["3-6 short situation tags in Hinglish"]}';
+  '\n\nOUTPUT: JSON {"title": "...", "diagnosis": {"current": "audience\'s current psychology, 1 line", "desired": "the psychology we need them to reach, 1 line", "barrier": "main psychological barrier, 1 line", "strategy": "story type chosen + why, 1 line"}, "story": "the full story text", "summary": "2 lines", "tags": ["3-6 short situation tags in Hinglish"]}';
 
   const o = callJSON_({
     system: system, messages: [{ role: 'user', content: 'Diagnose karo aur kahani likho.' }], maxTokens: 8192, temperature: 0.8
@@ -435,7 +440,7 @@ function actStoryCreate_(p, req) {
   const d = o.diagnosis && typeof o.diagnosis === 'object' ? o.diagnosis : {};
   return {
     title: o.title.trim().slice(0, 200),
-    diagnosis: { current: String(d.current || '').slice(0, 300), barrier: String(d.barrier || '').slice(0, 300), strategy: String(d.strategy || '').slice(0, 300) },
+    diagnosis: { current: String(d.current || '').slice(0, 300), desired: String(d.desired || '').slice(0, 300), barrier: String(d.barrier || '').slice(0, 300), strategy: String(d.strategy || '').slice(0, 300) },
     story: o.story.trim(),
     summary: String(o.summary || '').trim().slice(0, 500),
     tags: (Array.isArray(o.tags) ? o.tags : []).map(t => String(t).trim().slice(0, 40)).filter(Boolean).slice(0, 6)

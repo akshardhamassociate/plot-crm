@@ -136,6 +136,22 @@ test('fix M9: huddle-only users can open Story Maker', () => {
   A.ok(/isHuddleOnly\(\) && !\[[^\]]*'stories'/.test(html), "'stories' in huddle-only allow-list");
 });
 
+/* Ext: desired line + Diagnosis sudhaaro */
+test('ext: result card shows desired line and refine box', () => {
+  const c = ctx();
+  const h = c._storyResHTML({ title: 'T', story: 'S', diagnosis: { current: 'c', desired: 'Bharosa', barrier: 'b', strategy: 's' }, form: {} });
+  A.ok(h.includes('Kahan tak le jaana hai') && h.includes('Bharosa'), 'desired'); A.ok(h.includes('id="st_fb"') && h.includes('_storyRefine()'), 'refine box');
+});
+test('ext: _storyRefine empty feedback → error, no call; with feedback sends feedback + prevDiagnosis', async () => {
+  let body = null; const c = ctx({ _aiCall: async (a, p) => { body = p; return { title: 'T2', story: 'S2', diagnosis: {} }; } });
+  c.story.res = { title: 'T', story: 'S', diagnosis: { current: 'c'.repeat(800), barrier: 'b' }, form: { audience: 'customer', situation: 's', goal: 'g', length: '1m', style: 'emotional' } };
+  c.__els.st_fb = { value: '  ' }; await c._storyRefine();
+  A.equal(body, null); A.equal(c.story.genErr, 'Kya sudhaarna hai, likho.');
+  c.__els.st_fb = { value: 'Paperwork ka dar dikhao' }; await c._storyRefine();
+  A.equal(body.feedback, 'Paperwork ka dar dikhao'); A.equal(body.prevDiagnosis.barrier, 'b'); A.ok(body.prevDiagnosis.current.length <= 500);
+  A.equal(c.story.res.title, 'T2');
+});
+
 (async () => {
   let fail = 0;
   for (const [n, f] of tests) { try { await f(); console.log('ok  ', n); } catch (e) { fail++; console.log('FAIL', n, '\n     ', e.message); } }

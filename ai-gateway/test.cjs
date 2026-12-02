@@ -120,3 +120,20 @@ console.log('gateway tests OK');
  A.equal(g.post({action:'story_create',idt:'t',user:'K',payload:Object.assign({},base,{goal:''})}).error,'Saamne wale se kya karwana hai, ye likho.');
  console.log('story tests OK');
 }
+// ── Story Maker ext: full ASOS lists, desired line, refine ──
+{
+ const idtOk=(i,url)=>url.includes('identitytoolkit')?[200,{users:[{email:'k@x.com'}]}]:null;
+ const S={title:'T',diagnosis:{current:'c',desired:'Bharosa ho jaaye',barrier:'b',strategy:'s'},story:'कहानी',summary:'x',tags:[]};
+ const base={audience:'customer',situation:'s',goal:'g',length:'1m',style:'emotional'};
+ let g=make({...P,DAILY_LIMIT_PER_USER:'50'},(i,url)=>idtOk(i,url)||[200,gem(JSON.stringify(S))]);
+ let r=g.post({action:'story_create',idt:'t',user:'K',payload:base});
+ A.equal(r.data.diagnosis.desired,'Bharosa ho jaaye');
+ let sys=g.calls.at(-1).body.systemInstruction.parts[0].text;
+ ['Identity','Curiosity Gap','Commitment & Consistency','Mental Simulation','Peak-End Effect','Future Self Visualization','Ownership','Status','Meaning','Purpose'].forEach(k=>A.ok(sys.includes(k),'principle '+k));
+ ['Founder Story','Customer Transformation Story','Failure Story','Objection Story','Metaphor Story','Analogy Story','Historical Story','Decision Story','Problem-Solution Story','Hero Journey'].forEach(k=>A.ok(sys.includes(k),'category '+k));
+ A.ok(sys.includes('"desired"'),'desired in output spec'); A.ok(!sys.includes('USER FEEDBACK'));
+ g.post({action:'story_create',idt:'t',user:'K',payload:Object.assign({},base,{feedback:'Rural audience ke liye paperwork ka dar dikhao',prevDiagnosis:{current:'Purani soch',barrier:'Purani rukawat'}})});
+ sys=g.calls.at(-1).body.systemInstruction.parts[0].text;
+ A.ok(sys.includes('USER FEEDBACK')&&sys.includes('paperwork ka dar')&&sys.includes('Purani rukawat'),'refine prompt');
+ console.log('story ext tests OK');
+}

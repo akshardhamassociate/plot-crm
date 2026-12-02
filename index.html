@@ -3703,6 +3703,18 @@ async function _storyGenerate(f){
   }catch(e){ story.genErr = e.message; }
   story.busy = false; render();
 }
+// ASOS "Refine Diagnosis": feedback + pichhla diagnosis → naya diagnosis aur kahani
+async function _storyRefine(){
+  const r = story.res; if(!r || story.busy) return;
+  const fb = ((document.getElementById('st_fb')||{}).value||'').trim();
+  if(!fb){ story.genErr = 'Kya sudhaarna hai, likho.'; render(); return; }
+  const d = r.diagnosis || {}, cut = v => String(v||'').slice(0,500);
+  const p = Object.assign(_storyPayload(r.form||{}, _storyFavs(story.list)), { feedback: fb, prevDiagnosis: { current:cut(d.current), desired:cut(d.desired), barrier:cut(d.barrier), strategy:cut(d.strategy) } });
+  story.busy = true; story.genErr = ''; render();
+  try{ const out = await _aiCall('story_create', p, 150000); story.res = Object.assign({}, out, { form: r.form }); }
+  catch(e){ story.genErr = e.message; }
+  story.busy = false; render();
+}
 function _storyOtherStyle(){
   const f = _storyForm(), order = STORY_STYLE.map(x=>x[0]);
   story.form.style = order[(order.indexOf(f.style)+1) % order.length];
@@ -3712,7 +3724,10 @@ function _storyResHTML(r){
   const d = r.diagnosis || {};
   return `<div class="card" style="padding:14px;margin-top:12px;background:linear-gradient(180deg,#f5f3ff,#fff);border-color:#ddd6fe">
       <div class="tiny" style="font-weight:800;color:#5b21b6;margin-bottom:6px">🧭 ASOS diagnosis</div>
-      <div class="tiny" style="line-height:1.7;color:var(--ink)">🧠 <b>Abhi soch:</b> ${esc(d.current||'—')}<br>🚧 <b>Rukawat:</b> ${esc(d.barrier||'—')}<br>🎯 <b>Kahani ka tareeka:</b> ${esc(d.strategy||'—')}</div>
+      <div class="tiny" style="line-height:1.7;color:var(--ink)">🧠 <b>Abhi soch:</b> ${esc(d.current||'—')}<br>🎯 <b>Kahan tak le jaana hai:</b> ${esc(d.desired||'—')}<br>🚧 <b>Rukawat:</b> ${esc(d.barrier||'—')}<br>📚 <b>Kahani ka tareeka:</b> ${esc(d.strategy||'—')}</div>
+      <details style="margin-top:8px"><summary class="tiny" style="font-weight:800;color:#5b21b6;cursor:pointer">✍️ Diagnosis sudhaaro</summary>
+        <textarea id="st_fb" rows="2" style="width:100%;margin-top:6px" placeholder="Jaise: hamare gaon wale customer ke liye paperwork ke dar pe zyada focus karo"></textarea>
+        <button class="btn ghost wide" style="margin-top:6px" onclick="_storyRefine()">🔁 Sudhaar ke dobara banao</button></details>
     </div>
     <div class="card" style="padding:14px;margin-top:10px">
       <div class="field"><label>Title</label><input id="st_title" value="${esc(r.title||'')}" oninput="story.res.title=this.value"></div>
@@ -3823,7 +3838,7 @@ function openStory(id){
   modal(`<h2 style="margin-bottom:4px">${s.fav?'⭐ ':''}${esc(s.title||'Kahani')}</h2>
     <div class="msub">${_stPill(s)} · ${esc(_stLab(STORY_AUD,s.audience))} · ${esc(_stLab(STORY_LEN,s.length))} · ${esc(s.createdByName||(s.createdBy||'').split('@')[0])}</div>
     ${s.situation?`<div class="tiny" style="margin-bottom:8px"><b>Situation:</b> ${esc(s.situation)}<br><b>Karwana hai:</b> ${esc(s.goal||'')}</div>`:''}
-    ${(d.current||d.barrier)?`<details style="margin-bottom:8px"><summary class="tiny" style="font-weight:800;color:#5b21b6;cursor:pointer">🧭 ASOS diagnosis</summary><div class="tiny" style="line-height:1.7;margin-top:4px">🧠 ${esc(d.current||'')}<br>🚧 ${esc(d.barrier||'')}<br>🎯 ${esc(d.strategy||'')}</div></details>`:''}
+    ${(d.current||d.barrier)?`<details style="margin-bottom:8px"><summary class="tiny" style="font-weight:800;color:#5b21b6;cursor:pointer">🧭 ASOS diagnosis</summary><div class="tiny" style="line-height:1.7;margin-top:4px">🧠 ${esc(d.current||'')}<br>🎯 ${esc(d.desired||'')}<br>🚧 ${esc(d.barrier||'')}<br>📚 ${esc(d.strategy||'')}</div></details>`:''}
     ${can('edit')
       ? `<div class="field"><label>Title</label><input id="so_title" value="${esc(s.title||'')}"></div><div class="field"><label>Kahani</label><textarea id="so_text" rows="12" style="width:100%;line-height:1.6">${esc(s.text||'')}</textarea></div>`
       : `<div class="card" style="padding:12px;white-space:pre-wrap;line-height:1.6;max-height:45vh;overflow:auto">${esc(s.text||'')}</div>`}
