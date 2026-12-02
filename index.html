@@ -3794,6 +3794,102 @@ function _stListHTML(list){
   return list.length ? list.map(story.tab==='lib'?_stLibCard:_stCard).join('') : '<div class="tiny">Abhi kuch nahi.</div>';
 }
 function _stLibRender(){ const el=document.getElementById('st_list'); if(el) el.innerHTML=_stListHTML(_storyLib(story.list, story.q||'')); }
+// Review → Approve → Video (approve sirf admin; video wala approve ke waqt chuna jaata hai)
+const STORY_MIN = { '30s':'30 second', '1m':'1 minute', '3m':'3 minute', '5m':'5 minute', '10m':'10 minute' };
+function _storyCan(action, s, email, admin){
+  const me = String(email||'').toLowerCase(), own = me && String(s.createdBy||'').toLowerCase()===me;
+  switch(action){
+    case 'edit':     return (own && s.status==='draft') || (!!admin && s.status!=='video');
+    case 'submit':   return own && s.status==='draft';
+    case 'approve':  return !!admin && (s.status==='review' || s.status==='draft');
+    case 'star':     return !!admin;
+    case 'addVideo': return s.status==='approved' && (!!admin || (!!me && String(s.assignee||'').toLowerCase()===me));
+  }
+  return false;
+}
+function _storyNotebookText(s){
+  return ['NotebookLM — Video Overview banana hai',
+    'Bhasha: Hindi (saral, bolchal wali)',
+    'Lambai: lagbhag ' + (STORY_MIN[s.length]||'3 minute'),
+    'Audience: ' + (_stLab(STORY_AUD, s.audience)||'Customer').replace(/^\S+\s/,''),
+    'Niyam: neeche wali kahani ko hi sunao — koi naya tathya, daam ya vaada mat jodo. Akshardham Associates (Jhalawar, Kota, Khanpur, Sarola).',
+    '', 'Title: ' + (s.title||''), '', 'Kahani:', s.text||''].join('\n');
+}
+function _storyVideoOk(u){ return /^https?:\/\/\S+$/i.test(String(u||'').trim()); }
+function _meEmail(){ return ((user&&user.email)||'').toLowerCase(); }
+function openStory(id){
+  const s = story.list.find(x=>x.id===id); if(!s) return;
+  const me = _meEmail(), adm = isAdmin(), can = a => _storyCan(a, s, me, adm), d = s.diagnosis||{};
+  const team = Object.entries(NAME_BY_EMAIL);
+  modal(`<h2 style="margin-bottom:4px">${s.fav?'⭐ ':''}${esc(s.title||'Kahani')}</h2>
+    <div class="msub">${_stPill(s)} · ${esc(_stLab(STORY_AUD,s.audience))} · ${esc(_stLab(STORY_LEN,s.length))} · ${esc(s.createdByName||(s.createdBy||'').split('@')[0])}</div>
+    ${s.situation?`<div class="tiny" style="margin-bottom:8px"><b>Situation:</b> ${esc(s.situation)}<br><b>Karwana hai:</b> ${esc(s.goal||'')}</div>`:''}
+    ${(d.current||d.barrier)?`<details style="margin-bottom:8px"><summary class="tiny" style="font-weight:800;color:#5b21b6;cursor:pointer">🧭 ASOS diagnosis</summary><div class="tiny" style="line-height:1.7;margin-top:4px">🧠 ${esc(d.current||'')}<br>🚧 ${esc(d.barrier||'')}<br>🎯 ${esc(d.strategy||'')}</div></details>`:''}
+    ${can('edit')
+      ? `<div class="field"><label>Title</label><input id="so_title" value="${esc(s.title||'')}"></div><div class="field"><label>Kahani</label><textarea id="so_text" rows="12" style="width:100%;line-height:1.6">${esc(s.text||'')}</textarea></div>`
+      : `<div class="card" style="padding:12px;white-space:pre-wrap;line-height:1.6;max-height:45vh;overflow:auto">${esc(s.text||'')}</div>`}
+    ${s.videoUrl?`<a class="plain" href="${esc(s.videoUrl)}" target="_blank" rel="noopener"><button class="btn wide" style="margin-top:10px;background:#4338ca">▶️ Video dekho</button></a>`:''}
+    ${s.assigneeName&&s.status==='approved'?`<div class="tiny" style="margin-top:8px">🎬 Video banayenge: <b>${esc(s.assigneeName)}</b></div>`:''}
+    <div class="tiny" id="so_err" style="display:none;color:var(--danger);margin-top:8px"></div>
+    <div style="display:flex;flex-direction:column;gap:8px;margin-top:12px">
+      ${can('edit')?`<button class="btn ghost wide" onclick="_storyUpdate('${esc(id)}')">💾 Badlaav save</button>`:''}
+      ${can('submit')?`<button class="btn wide" onclick="_storyUpdate('${esc(id)}','review')">📨 Review ke liye bhejo</button>`:''}
+      ${can('star')?`<button class="btn ghost wide" onclick="_storyToggleFav('${esc(id)}')">${s.fav?'☆ Favourite se hatao':'⭐ Favourite banao'}</button>`:''}
+      ${can('approve')?`<div class="card" style="padding:10px 12px"><label>Video kaun banayega?</label>
+          <select id="so_asg">${team.map(([e,n])=>`<option value="${esc(e)}" ${e===(s.assignee||'bhaveshakd3@gmail.com')?'selected':''}>${esc(n)}</option>`).join('')}</select>
+          <button class="btn wide" style="margin-top:8px;background:#047857" onclick="_storyApprove('${esc(id)}')">✅ Approve — video banwao</button></div>`:''}
+      ${can('addVideo')?`<div class="card" style="padding:10px 12px"><button class="btn ghost wide" onclick="_storyCopyNB('${esc(id)}')">📋 NotebookLM ke liye copy</button>
+          <div class="field" style="margin-top:8px"><label>Video ka link (YouTube / Drive)</label><input id="so_vid" placeholder="https://…"></div>
+          <button class="btn wide" style="background:#4338ca" onclick="_storyAddVideo('${esc(id)}')">🎬 Video link save</button></div>`:''}
+      ${s.status==='video'?`<button class="btn wa wide" onclick="_storyShare('${esc(id)}')">${IC.wa} WhatsApp pe bhejo</button>`:''}
+      <button class="btn ghost wide" onclick="this.closest('.modal-bg').remove()">Band karo</button>
+    </div>`);
+}
+function _soErr(m){ const el=document.getElementById('so_err'); if(el){ el.textContent=m; el.style.display='block'; } }
+async function _storyWrite(id, patch, okMsg){
+  try{
+    await db.collection('stories').doc(id).set(Object.assign({ ts: Date.now() }, patch), { merge:true });
+    const s = story.list.find(x=>x.id===id); if(s) Object.assign(s, patch);
+    const m=document.querySelector('.modal-bg'); if(m) m.remove();
+    toast(okMsg); render(); storiesLoad();
+    return true;
+  }catch(e){ _soErr(_storyErr(e)); return false; }
+}
+function _storyEdits(s){
+  const t=document.getElementById('so_title'), x=document.getElementById('so_text');
+  return (t && x) ? { title: t.value.trim()||s.title, text: x.value } : {};
+}
+async function _storyUpdate(id, status){
+  const s = story.list.find(x=>x.id===id); if(!s) return;
+  const me=_meEmail(), adm=isAdmin();
+  if(status==='review' ? !_storyCan('submit', s, me, adm) : !_storyCan('edit', s, me, adm)) return;
+  const patch = Object.assign(_storyEdits(s), status ? { status } : {});
+  await _storyWrite(id, patch, status==='review' ? 'Review ke liye bhej di ✓' : 'Save ho gaya ✓');
+}
+async function _storyApprove(id){
+  const s = story.list.find(x=>x.id===id); if(!s || !_storyCan('approve', s, _meEmail(), isAdmin())) return;
+  const asg = (document.getElementById('so_asg')||{}).value || '', asgName = NAME_BY_EMAIL[asg] || asg.split('@')[0];
+  if(!asg){ _soErr('Video banane wala chuno.'); return; }
+  const by = hudMyName() || _meEmail().split('@')[0];
+  const ok = await _storyWrite(id, Object.assign(_storyEdits(s), { status:'approved', assignee:asg, assigneeName:asgName, approvedBy:_meEmail(), approvedByName:by, approvedAt:Date.now() }), 'Approve ho gayi ✓ — '+asgName+' ko bata diya');
+  if(!ok) return;
+  _postServer('tag', { leadId:'', leadName:'📖 '+(s.title||'Kahani'), to:[asg], by, msg:'Story approve hui — NotebookLM se video banao (Plot CRM → Story Maker)' });
+  const ph = TEAM_PHONES[asgName];
+  if(ph && confirm(asgName+' ko WhatsApp pe bhi batayein?'))
+    window.open(_aiWaUrl(ph, '📖 Story approve hui: "'+(s.title||'')+'"\nPlot CRM → More → Story Maker → Stories me kholo, "NotebookLM ke liye copy" karke video banao aur link daal do 🙏'), '_blank');
+}
+function _storyCopyNB(id){
+  const s = story.list.find(x=>x.id===id); if(!s) return;
+  const t = _storyNotebookText(Object.assign({}, s, _storyEdits(s)));
+  (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(()=>toast('Copy ho gaya ✓ — NotebookLM me paste karo'),
+    ()=>{ const ta=document.createElement('textarea'); ta.value=t; ta.style.cssText='position:fixed;opacity:0'; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); toast('Copy ho gaya ✓'); });
+}
+async function _storyAddVideo(id){
+  const s = story.list.find(x=>x.id===id); if(!s || !_storyCan('addVideo', s, _meEmail(), isAdmin())) return;
+  const u = ((document.getElementById('so_vid')||{}).value||'').trim();
+  if(!_storyVideoOk(u)){ _soErr('Sahi link daalo — https:// se shuru hona chahiye.'); return; }
+  await _storyWrite(id, { status:'video', videoUrl:u, videoBy:_meEmail(), videoByName: hudMyName()||'', videoAt:Date.now() }, 'Video library me aa gaya 🎬');
+}
 // ── /STORY ──
 // ── AI CRM ──  (AI Gateway: crm_draft / crm_reply_analyze — Plot CRM login se, key server pe)
 const GATEWAY_URL = 'https://script.google.com/macros/s/AKfycbwz71omYbmbjrg3ykIu2Zv4w984mMA6IcjOSkzRpPF2q35bYeNHARL661EW-8r4uyJL_w/exec';

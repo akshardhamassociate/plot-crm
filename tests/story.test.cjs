@@ -45,6 +45,31 @@ test('_storyGenerate: empty goal → no AI call, inline error', async () => {
   A.equal(calls, 0); A.equal(c.__els.st_err.textContent, 'Saamne wale se kya karwana hai, ye likho.');
 });
 
+/* Task 3 */
+test('_storyCan: permission matrix', () => {
+  const c = ctx(); const me = 'rupesh@x.com', boss = 'krishan@x.com', vid = 'bhaveshakd3@gmail.com';
+  const d = { status: 'draft', createdBy: me }, rv = { status: 'review', createdBy: me }, ap = { status: 'approved', createdBy: me, assignee: vid }, vd = { status: 'video', createdBy: me, assignee: vid };
+  A.equal(c._storyCan('submit', d, me, false), true);  A.equal(c._storyCan('submit', rv, me, false), false);
+  A.equal(c._storyCan('submit', d, 'other@x.com', false), false);
+  A.equal(c._storyCan('edit', d, me, false), true);    A.equal(c._storyCan('edit', rv, me, false), false);
+  A.equal(c._storyCan('edit', rv, boss, true), true);  A.equal(c._storyCan('edit', vd, boss, true), false);
+  A.equal(c._storyCan('approve', rv, me, false), false); A.equal(c._storyCan('approve', rv, boss, true), true);
+  A.equal(c._storyCan('approve', vd, boss, true), false);
+  A.equal(c._storyCan('star', vd, me, false), false);  A.equal(c._storyCan('star', vd, boss, true), true);
+  A.equal(c._storyCan('addVideo', ap, vid, false), true); A.equal(c._storyCan('addVideo', rv, vid, false), false);
+  A.equal(c._storyCan('addVideo', ap, me, false), false); A.equal(c._storyCan('addVideo', ap, boss, true), true);
+});
+test('_storyNotebookText: title, story, Hindi, minutes', () => {
+  const c = ctx();
+  const t = c._storyNotebookText({ title: 'सूत्रधार', text: 'एक बार की बात है', length: '5m', audience: 'agent' });
+  ['सूत्रधार', 'एक बार की बात है', 'Hindi', '5 minute'].forEach(k => A.ok(t.includes(k), 'has ' + k));
+});
+test('_storyVideoOk: only http(s) links', () => {
+  const c = ctx();
+  A.equal(c._storyVideoOk('https://youtu.be/abc'), true); A.equal(c._storyVideoOk('http://drive.google.com/x'), true);
+  A.equal(c._storyVideoOk('javascript:alert(1)'), false); A.equal(c._storyVideoOk(''), false); A.equal(c._storyVideoOk('youtu.be/abc'), false);
+});
+
 (async () => {
   let fail = 0;
   for (const [n, f] of tests) { try { await f(); console.log('ok  ', n); } catch (e) { fail++; console.log('FAIL', n, '\n     ', e.message); } }
