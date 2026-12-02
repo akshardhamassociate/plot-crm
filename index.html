@@ -587,6 +587,7 @@ function openMore(){
       ${isAdmin()?tile('📇','Team WhatsApp numbers',"openTeamPhones()"):''}
       ${tile('🎙️','Saathi (voice)',"openAgent()",true)}
       ${tile('✍️','Quick Message',"openQM()",true)}
+      ${tile('📖','Story Maker',"openStories()",true)}
       ${(!ho&&isAdmin())?tile('📈','Funnel',"openFunnel()"):''}
       ${(!ho&&isAdmin())?tile('🏘️','Colony fix',"openColonyMgr()"):''}
       ${(!ho&&isAdmin())?tile('👥','Dup leads',"openLeadDupes()"):''}
@@ -964,6 +965,7 @@ function sideHTML(){
       <button class="nav-item ${route.view==='list'?'on':''}" onclick="tab('list')">${IC.users} Leads</button>
       <button class="nav-item ${route.view==='colonies'?'on':''}" onclick="openColonies()">🏘️ Colonies</button>
       <button class="nav-item" onclick="openQM()">✍️ Quick Message</button>
+      <button class="nav-item ${route.view==='stories'?'on':''}" onclick="openStories()">📖 Story Maker</button>
       ${sideColoniesHTML()}
       <button class="nav-item ${route.view==='kanban'?'on':''}" onclick="tab('kanban')">${IC.board} Board</button>
       <button class="nav-item ${route.view==='team'?'on':''}" onclick="openTeam()">${IC.team} Team</button>
@@ -3660,11 +3662,144 @@ const _myName = () => hudMyName() || _crmName();
 const _emailOf = name => Object.keys(NAME_BY_EMAIL).find(e=>NAME_BY_EMAIL[e]===name) || '';
 const leadLink = id => PUBLIC_URL + '#lead=' + encodeURIComponent(id);
 // Apps Script ko POST (login token ke saath) — jawab ki zarurat nahi
+// ── STORY ──  (Story Maker: ASOS ka logic, sirf Akshardham ke liye — AI Gateway story_create)
+const STORY_AUD = [['customer','👤 Customer'],['agent','🤝 Agent/Partner'],['colonizer','🏗️ Colonizer'],['sarpanch','🧓 Sarpanch'],['team','🏢 Team'],['vendor','🧱 Thekedar']];
+const STORY_LEN = [['30s','30 sec'],['1m','1 min'],['3m','3 min'],['5m','5 min'],['10m','10 min']];
+const STORY_STYLE = [['emotional','❤️ Emotional'],['logical','🧠 Logical'],['inspirational','🌟 Inspirational']];
+const STORY_ST = { draft:['✏️ Draft','#475569','#eef2f7'], review:['🕒 Review me','#b45309','#fef3c7'], approved:['✅ Approved — video baaki','#047857','#d1fae5'], video:['🎬 Video ready','#4338ca','#eef0ff'] };
+const story = { tab:'make', list:[], loaded:false, err:'', form:{ audience:'customer', length:'3m', style:'emotional', situation:'', goal:'', incident:'' }, res:null, editId:null };
+const _stLab = (arr,k) => ((arr.find(x=>x[0]===k)||[,''])[1]);
+
+function _storyValidate(f){
+  if(!String(f.situation||'').trim()) return 'Situation likho — kya atka hai.';
+  if(!String(f.goal||'').trim()) return 'Saamne wale se kya karwana hai, ye likho.';
+  return '';
+}
+function _storyPayload(f, favs){
+  const p = { audience:f.audience, situation:String(f.situation||'').trim(), goal:String(f.goal||'').trim(), length:f.length, style:f.style };
+  const inc = String(f.incident||'').trim(); if(inc) p.incident = inc;
+  p.favorites = (favs||[]).slice(0,3).map(x=>({ title:String(x.title||'').slice(0,120), text:String(x.text||'').slice(0,1200) }));
+  return p;
+}
+function _storyErr(e){
+  if(e && e.code==='permission-denied') return 'Story save nahi hui — Firestore me "stories" ka rule chahiye (admin se kaho).';
+  return (e && e.message) || String(e||'Kuch gadbad hui');
+}
+function _storyForm(){   // DOM se form padho (chip dabane pe likha hua na mite)
+  ['situation','goal','incident'].forEach(k=>{ const el=document.getElementById('st_'+k); if(el && 'value' in el) story.form[k]=el.value; });
+  return Object.assign({}, story.form);
+}
+function _stPick(k, v){ _storyForm(); story.form[k]=v; render(); }
+
+async function _storyGenerate(f){
+  const err = document.getElementById('st_err'), btn = document.getElementById('st_go'), res = document.getElementById('st_res');
+  const bad = _storyValidate(f);
+  if(bad){ err.textContent = bad; err.style.display = 'block'; return; }
+  err.style.display = 'none'; btn.disabled = true; btn.textContent = '✨ Kahani ban rahi hai… (lambi story me 30-60 sec)';
+  if(res) res.innerHTML = '<div class="card" style="height:160px;margin-top:12px;opacity:.55;background:#eef0f6"></div>';
+  try{
+    const out = await _aiCall('story_create', _storyPayload(f, _storyFavs(story.list)), 90000);
+    story.res = Object.assign({}, out, { form: Object.assign({}, f) }); story.editId = null;
+    if(res) res.innerHTML = _storyResHTML(story.res);
+  }catch(e){ if(res) res.innerHTML = ''; err.textContent = e.message; err.style.display = 'block'; }
+  btn.disabled = false; btn.textContent = '✨ Story banao';
+}
+function _storyOtherStyle(){
+  const f = _storyForm(), order = STORY_STYLE.map(x=>x[0]);
+  story.form.style = order[(order.indexOf(f.style)+1) % order.length];
+  render(); _storyGenerate(_storyForm());
+}
+function _storyResHTML(r){
+  const d = r.diagnosis || {};
+  return `<div class="card" style="padding:14px;margin-top:12px;background:linear-gradient(180deg,#f5f3ff,#fff);border-color:#ddd6fe">
+      <div class="tiny" style="font-weight:800;color:#5b21b6;margin-bottom:6px">🧭 ASOS diagnosis</div>
+      <div class="tiny" style="line-height:1.7;color:var(--ink)">🧠 <b>Abhi soch:</b> ${esc(d.current||'—')}<br>🚧 <b>Rukawat:</b> ${esc(d.barrier||'—')}<br>🎯 <b>Kahani ka tareeka:</b> ${esc(d.strategy||'—')}</div>
+    </div>
+    <div class="card" style="padding:14px;margin-top:10px">
+      <div class="field"><label>Title</label><input id="st_title" value="${esc(r.title||'')}"></div>
+      <div class="field"><label>Kahani (badal sakte ho) · ${esc(_stLab(STORY_STYLE,(r.form||{}).style))} · ${esc(_stLab(STORY_LEN,(r.form||{}).length))}</label>
+        <textarea id="st_text" rows="14" style="width:100%;line-height:1.6;font-family:'Noto Sans Devanagari',inherit">${esc(r.story||'')}</textarea></div>
+      ${(r.tags||[]).length?`<div class="tiny" style="margin:-4px 0 10px">${r.tags.map(t=>'#'+esc(t)).join(' ')}</div>`:''}
+      <div class="row" style="gap:8px;flex-wrap:wrap">
+        <button class="btn ghost grow" onclick="_storyOtherStyle()">🔁 Doosri style</button>
+        <button class="btn ghost grow" onclick="_storySave('draft')">💾 Draft save</button>
+        <button class="btn grow" onclick="_storySave('review')">📨 Review ke liye bhejo</button>
+      </div>
+    </div>`;
+}
+async function _storySave(status){
+  const r = story.res; if(!r) return;
+  const title = (document.getElementById('st_title')||{}).value || r.title || 'Kahani';
+  const text = (document.getElementById('st_text')||{}).value || r.story || '';
+  const f = r.form || {};
+  const id = story.editId || uid();
+  const doc = { title: title.trim(), text, diagnosis: r.diagnosis||{}, summary: r.summary||'', tags: r.tags||[],
+    audience: f.audience||'', situation: f.situation||'', goal: f.goal||'', length: f.length||'', style: f.style||'', incident: f.incident||'',
+    status, ts: Date.now() };
+  if(!story.editId){ Object.assign(doc, { createdBy:(user&&user.email)||'', createdByName: hudMyName()||'', createdAt: Date.now(), fav:false }); }
+  try{
+    await db.collection('stories').doc(id).set(doc, { merge:true });
+    toast(status==='review' ? 'Review ke liye bhej di ✓' : 'Draft save ho gaya ✓');
+    story.res = null; story.editId = null; story.form.situation = story.form.goal = story.form.incident = '';
+    story.tab = 'list'; await storiesLoad(); render();
+  }catch(e){ alert(_storyErr(e)); }
+}
+async function storiesLoad(){
+  try{
+    const q = await db.collection('stories').orderBy('ts','desc').limit(300).get();
+    story.list = q.docs.map(d=>Object.assign({ id:d.id }, d.data())); story.err = ''; story.loaded = true;
+  }catch(e){ story.err = _storyErr(e); }
+  if(route.view==='stories') render();
+}
+function openStories(tab){ route.view='stories'; route.id=null; story.tab = tab || story.tab || 'make'; render(); window.scrollTo(0,0); storiesLoad(); }
+function _stPill(s){ const x = STORY_ST[s.status]||STORY_ST.draft; return `<span class="hm-pill" style="background:${x[2]};color:${x[1]}">${x[0]}</span>`; }
+function _stCard(s){
+  return `<div class="card" style="padding:12px 14px;margin-bottom:10px;cursor:pointer" onclick="openStory('${esc(s.id)}')">
+    <div class="row" style="justify-content:space-between;gap:8px;align-items:flex-start"><b style="min-width:0">${s.fav?'⭐ ':''}${esc(s.title||'Kahani')}</b>${_stPill(s)}</div>
+    <div class="tiny" style="margin-top:4px">${esc(_stLab(STORY_AUD,s.audience))} · ${esc(_stLab(STORY_LEN,s.length))} · ${esc(s.createdByName||(s.createdBy||'').split('@')[0])}${s.ts?' · '+fmtDate(new Date(s.ts).toISOString().slice(0,10)):''}</div>
+    ${s.summary?`<div class="tiny" style="margin-top:4px;color:var(--ink)">${esc(s.summary)}</div>`:''}
+  </div>`;
+}
+function storiesHTML(){
+  const T = [['make','✍️ Banao'],['list','📋 Stories'],['fav','⭐ Favourites'],['lib','🎬 Library']];
+  const f = story.form;
+  const chips = (k, arr) => `<div class="out-seg" style="margin-bottom:12px">${arr.map(([v,l])=>`<button class="${f[k]===v?'on':''}" style="min-width:0" onclick="_stPick('${k}','${v}')">${l}</button>`).join('')}</div>`;
+  let body = '';
+  if(story.tab==='make'){
+    body = `<div class="card" style="padding:14px">
+        <label>Kiske liye kahani?</label>${chips('audience', STORY_AUD)}
+        <div class="field"><label>Situation — kya atka hai?</label><textarea id="st_situation" rows="3" placeholder="Jaise: log site dekhne nahi aa rahe · customer daam pe confuse hai">${esc(f.situation)}</textarea></div>
+        <div class="field"><label>Saamne wale se kya karwana hai?</label><input id="st_goal" value="${esc(f.goal)}" placeholder="Jaise: site visit pe aaye · humse jude"></div>
+        <label>Kitni lambi?</label>${chips('length', STORY_LEN)}
+        <label>Style</label>${chips('style', STORY_STYLE)}
+        <details ${f.incident?'open':''}><summary class="tiny" style="font-weight:800;color:var(--brand);cursor:pointer;margin-bottom:8px">＋ Sachchi ghatna (optional)</summary>
+          <textarea id="st_incident" rows="4" placeholder="Koi asli kissa ho to likho — AI usi par kahani banayega">${esc(f.incident)}</textarea></details>
+        <button class="btn wide" id="st_go" style="margin-top:12px" onclick="_storyGenerate(_storyForm())">✨ Story banao</button>
+        <div class="tiny" id="st_err" style="display:none;color:var(--danger);margin-top:8px"></div>
+      </div>
+      <div id="st_res">${story.res?_storyResHTML(story.res):''}</div>`;
+  } else {
+    const list = story.tab==='list' ? story.list : story.tab==='fav' ? story.list.filter(s=>s.fav) : _storyLib(story.list, story.q||'');
+    body = (story.err?`<div class="card" style="padding:12px;background:#fef2f2;border-color:#fecaca;color:#991b1b">${esc(story.err)}</div>`:'') +
+      (story.tab==='lib'?`<input id="st_q" placeholder="🔎 Khojo — jaise referrer, site visit" value="${esc(story.q||'')}" style="margin-bottom:10px" oninput="story.q=this.value;_stLibRender()">`:'') +
+      `<div id="st_list">${_stListHTML(list)}</div>`;
+  }
+  return `<div class="main-inner">
+    <h2 style="margin:0 0 4px">📖 Story Maker</h2><div class="tiny" style="margin-bottom:12px">Situation batao → AI Akshardham ke liye kahani banaye → review → video → library</div>
+    <div class="out-seg" style="margin-bottom:14px">${T.map(([k,l])=>`<button class="${story.tab===k?'on':''}" style="min-width:0" onclick="story.tab='${k}';render()">${l}</button>`).join('')}</div>
+    ${body}</div>`;
+}
+function _stListHTML(list){
+  if(!story.loaded && !story.err) return '<div class="tiny">Load ho raha hai…</div>';
+  return list.length ? list.map(story.tab==='lib'?_stLibCard:_stCard).join('') : '<div class="tiny">Abhi kuch nahi.</div>';
+}
+function _stLibRender(){ const el=document.getElementById('st_list'); if(el) el.innerHTML=_stListHTML(_storyLib(story.list, story.q||'')); }
+// ── /STORY ──
 // ── AI CRM ──  (AI Gateway: crm_draft / crm_reply_analyze — Plot CRM login se, key server pe)
 const GATEWAY_URL = 'https://script.google.com/macros/s/AKfycbwz71omYbmbjrg3ykIu2Zv4w984mMA6IcjOSkzRpPF2q35bYeNHARL661EW-8r4uyJL_w/exec';
 const CONTACT_TYPES = ['Customer Lead','Agent/Partner','Referrer','Colonizer','Legal/Conversion','Sarpanch/Influencer','Trainer/Other service','Vendor/Thekedar'];
-async function _aiCall(action, payload){
-  const ctl = new AbortController(), t = setTimeout(()=>ctl.abort(), 35000);
+async function _aiCall(action, payload, ms){
+  const ctl = new AbortController(), t = setTimeout(()=>ctl.abort(), ms || 35000);
   let r;
   try{
     r = await fetch(GATEWAY_URL, { method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'}, signal:ctl.signal,
@@ -4115,6 +4250,7 @@ function render(){
                   route.view==='att' ? attView() :
                   route.view==='synopsis' ? synopsisHTML() :
                   route.view==='colonies' ? coloniesHTML() :
+                  route.view==='stories' ? storiesHTML() :
                   route.view==='colony' ? colonyHTML() :
                   route.view==='board' ? boardHTML() :
                   route.view==='wall' ? wallHTML() :
