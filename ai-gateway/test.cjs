@@ -101,3 +101,22 @@ console.log('gateway tests OK');
  A.equal(g.post({action:'crm_reply_analyze',idt:'t',user:'K',payload:{contact:C,reply:'ok'}}).data.nextDate,'');
  console.log('crm tests OK');
 }
+// ── Story Maker: story_create ──
+{
+ const idtOk=(i,url)=>url.includes('identitytoolkit')?[200,{users:[{email:'k@x.com'}]}]:null;
+ const S={title:'Sutradhar',diagnosis:{current:'Shak',barrier:'Bharosa nahi',strategy:'Customer Transformation Story'},story:'एक बार की बात है…',summary:'Do line',tags:['referrer','bharosa','a','b','c','d','e']};
+ const base={audience:'agent',situation:'Log site dekhne nahi aa rahe',goal:'Site visit pe aayein',length:'5m',style:'logical'};
+ let g=make({...P,DAILY_LIMIT_PER_USER:'50'},(i,url)=>idtOk(i,url)||[200,gem(JSON.stringify(S))]);
+ let r=g.post({action:'story_create',idt:'t',user:'K',payload:Object.assign({},base,{favorites:[{title:'Fav One',text:'f'.repeat(5000)},{title:'F2',text:'x'},{title:'F3',text:'y'},{title:'F4',text:'z'}]})});
+ A.equal(r.ok,true); A.equal(r.data.title,'Sutradhar'); A.equal(r.data.diagnosis.barrier,'Bharosa nahi'); A.equal(r.data.story,'एक बार की बात है…');
+ A.ok(Array.isArray(r.data.tags)&&r.data.tags.length===6,'tags max 6');
+ const body=g.calls.at(-1).body, sys=body.systemInstruction.parts[0].text;
+ ['Akshardham Associates','Character → Goal → Conflict','about 650 words','Devanagari','Fav One','LOGICAL'].forEach(k=>A.ok(sys.includes(k),'prompt has '+k));
+ A.ok(!sys.includes('F4'),'max 3 favourites'); A.ok(!sys.includes('f'.repeat(1201)),'favourite sliced 1200');
+ A.ok(body.generationConfig.maxOutputTokens>=8192,'long story tokens');
+ g.post({action:'story_create',idt:'t',user:'K',payload:Object.assign({},base,{style:'weird'})});
+ A.ok(g.calls.at(-1).body.systemInstruction.parts[0].text.includes('EMOTIONAL'),'unknown style → emotional');
+ A.equal(g.post({action:'story_create',idt:'t',user:'K',payload:Object.assign({},base,{situation:' '})}).error,'Situation likho — kya atka hai.');
+ A.equal(g.post({action:'story_create',idt:'t',user:'K',payload:Object.assign({},base,{goal:''})}).error,'Saamne wale se kya karwana hai, ye likho.');
+ console.log('story tests OK');
+}

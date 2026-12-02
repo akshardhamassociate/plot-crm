@@ -24,8 +24,8 @@
 const P = PropertiesService.getScriptProperties();
 function prop_(k, d) { const v = P.getProperty(k); return v === null || v === '' ? d : v; }
 
-const ACTIONS = { rewrite: actRewrite_, crm_draft: actCrmDraft_, crm_reply_analyze: actCrmReply_ };
-const LATER = { story_find: 2, story_create: 2, crm_plan: 3, extract_image: 4 };
+const ACTIONS = { rewrite: actRewrite_, crm_draft: actCrmDraft_, crm_reply_analyze: actCrmReply_, story_create: actStoryCreate_ };
+const LATER = { story_find: 2, crm_plan: 3, extract_image: 4 };
 
 /* ───────────── HTTP ───────────── */
 
@@ -373,6 +373,72 @@ function actCrmReply_(p, req) {
     nextDate: days === null ? '' : addDaysIST_(days),
     nextAction: String(o.nextAction || '').trim().slice(0, 200),
     draft: o.draft.trim()
+  };
+}
+
+/* ───────────── Action: story_create (Story Maker — ASOS logic, sirf Akshardham ke liye) ───────────── */
+
+const STORY_WORDS = { '30s': 70, '1m': 140, '3m': 400, '5m': 650, '10m': 1300 };
+const STORY_STYLES = {
+  emotional: 'EMOTIONAL — empathy, human connection, a real-feeling transformation',
+  logical: 'LOGICAL — believable events, business thinking, evidence and credibility',
+  inspirational: 'INSPIRATIONAL — vision, purpose, hope, long-term thinking'
+};
+const STORY_AUD = {
+  customer: 'Customer (family buying a plot)', agent: 'Agent / Partner / Referrer', colonizer: 'Colonizer (fellow developer)',
+  sarpanch: 'Sarpanch / local influencer', team: 'Akshardham team member', vendor: 'Thekedar / Vendor / Builder'
+};
+
+const STORY_SYSTEM = [
+  'You are ASOS — Akshardham Story Operating System — a Business Story Engineer, behavioural psychologist and sales expert.',
+  'People do not change because of information; stories change psychology, psychology changes behaviour. Design backwards: Business Goal → Desired Behaviour → Psychological State → Barriers → Story Strategy → Story → Action.',
+  '',
+  'BUSINESS (fixed — never ask for it): Akshardham Associates, residential plot / colony developer in Rajasthan since 2004 — Jhalawar, Kota, Khanpur and the new Sarola project (Tejas Vihar). Colonies include Vinayak Residency, Gopal Vihar and New Dwarika Nagar. Audiences: rural and semi-urban families, agents/referrers, sarpanch and local influencers, fellow colonizers, builders/thekedars, and our own team. Brand tone: trust, transparency, family-first, helpful, never pushy.',
+  '',
+  'GOLDEN RULES',
+  '- Diagnose first, then write.',
+  '- Ethical persuasion only. Never fabricate facts presented as true: no invented prices, plot sizes, dates, offers, promises, statistics or named real people. If the user gives a real incident, build on it faithfully; otherwise the story is fictional but realistic.',
+  '- Show, don\'t tell. Specific, believable local detail. One core lesson. End with a memorable line and a gentle call to action.',
+  '- STRUCTURE: Character → Goal → Conflict → Decision → Action → Transformation → Lesson → Call To Action. The audience member is the hero; Akshardham is the guide.',
+  '- Use only psychological principles that fit naturally (trust building, social proof, loss aversion, future-self visualisation, belonging, reciprocity, hope, fear reduction…).',
+  '',
+  'LANGUAGE: the story is for narration / a video — simple spoken Hindi written in Devanagari script, warm and easy to read aloud. Title in Hindi. Diagnosis lines and summary in simple Hinglish.'
+].join('\n');
+
+function actStoryCreate_(p, req) {
+  const situation = String(p.situation || '').trim().slice(0, 1500);
+  const goal = String(p.goal || '').trim().slice(0, 500);
+  if (!situation) throw userErr_('Situation likho — kya atka hai.');
+  if (!goal) throw userErr_('Saamne wale se kya karwana hai, ye likho.');
+  const words = STORY_WORDS[p.length] || STORY_WORDS['3m'];
+  const style = pick_(STORY_STYLES, p.style, 'emotional');
+  const aud = STORY_AUD[p.audience] || STORY_AUD.customer;
+  const incident = String(p.incident || '').trim().slice(0, 2000);
+  const favs = (Array.isArray(p.favorites) ? p.favorites : []).slice(0, 3)
+    .map((f, i) => 'Example ' + (i + 1) + ' — ' + String(f.title || '').slice(0, 120) + ':\n' + String(f.text || '').slice(0, 1200));
+
+  const system = STORY_SYSTEM + '\n\nTHIS STORY\n' + [
+    'Audience: ' + aud,
+    'Situation / what is stuck: ' + situation,
+    'What we want the audience to do after the story: ' + goal,
+    'Style: ' + STORY_STYLES[style],
+    'Length: about ' + words + ' words of story text (for narration).',
+    incident ? 'Real incident to build on (keep its facts, you may change names only if asked):\n' + incident : 'No real incident given — make it fictional but realistic, set in our region.'
+  ].join('\n') +
+  (favs.length ? '\n\nFAVOURITE STORIES — the owner loved these; match their taste, tone and simplicity (do not copy them):\n' + favs.join('\n\n') : '') +
+  '\n\nOUTPUT: JSON {"title": "...", "diagnosis": {"current": "audience\'s current psychology, 1 line", "barrier": "main psychological barrier, 1 line", "strategy": "story type chosen + why, 1 line"}, "story": "the full story text", "summary": "2 lines", "tags": ["3-6 short situation tags in Hinglish"]}';
+
+  const o = callJSON_({
+    system: system, messages: [{ role: 'user', content: 'Diagnose karo aur kahani likho.' }], maxTokens: 8192, temperature: 0.8
+  }, x => x && typeof x.story === 'string' && x.story.trim() && typeof x.title === 'string' && x.title.trim());
+
+  const d = o.diagnosis && typeof o.diagnosis === 'object' ? o.diagnosis : {};
+  return {
+    title: o.title.trim().slice(0, 200),
+    diagnosis: { current: String(d.current || '').slice(0, 300), barrier: String(d.barrier || '').slice(0, 300), strategy: String(d.strategy || '').slice(0, 300) },
+    story: o.story.trim(),
+    summary: String(o.summary || '').trim().slice(0, 500),
+    tags: (Array.isArray(o.tags) ? o.tags : []).map(t => String(t).trim().slice(0, 40)).filter(Boolean).slice(0, 6)
   };
 }
 
