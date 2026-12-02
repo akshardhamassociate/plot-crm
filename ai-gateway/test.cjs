@@ -137,3 +137,25 @@ console.log('gateway tests OK');
  A.ok(sys.includes('USER FEEDBACK')&&sys.includes('paperwork ka dar')&&sys.includes('Purani rukawat'),'refine prompt');
  console.log('story ext tests OK');
 }
+// ── story_log: Stories tab me upsert (AI limit me nahi gina jaata) ──
+{
+ const sheets={};
+ function fakeSheet(){ const rows=[]; return { rows, appendRow:r=>rows.push(r.slice()), setFrozenRows(){}, getLastRow:()=>rows.length,
+   getRange:(r,c,nr,nc)=>({ getValues:()=>rows.slice(r-1,r-1+nr).map(x=>x.slice(c-1,c-1+nc)), setValues:v=>{ v.forEach((row,i)=>{ rows[r-1+i]=row.slice(); }); } }) }; }
+ const idtOk=(i,url)=>url.includes('identitytoolkit')?[200,{users:[{email:'k@x.com'}]}]:null;
+ const g=make({...P,DAILY_LIMIT_PER_USER:'1'},(i,url)=>idtOk(i,url)||[200,gem('{}')]);
+ g.ctx.SpreadsheetApp={openById:()=>({getSheetByName:n=>sheets[n]||null, insertSheet:n=>(sheets[n]=fakeSheet())})};
+ const st={id:'s1',title:'सूत्रधार',text:'कहानी',status:'draft',audience:'agent',length:'5m',style:'emotional',situation:'=HYPERLINK("x")',goal:'judein',tags:['a','b'],diagnosis:{current:'c',desired:'d',barrier:'b',strategy:'s'},createdByName:'Rupesh Ji',createdAt:1,ts:2};
+ let r=g.post({action:'story_log',idt:'t',user:'K',payload:{story:st}});
+ A.equal(r.ok,true);
+ const sh=sheets['Stories']; A.ok(sh,'Stories tab created'); A.equal(sh.rows[0][0],'Story ID'); A.equal(sh.rows.length,2);
+ A.equal(sh.rows[1][0],'s1'); A.ok(sh.rows[1].includes('सूत्रधार')); A.ok(sh.rows[1].includes('Rupesh Ji'));
+ A.ok(sh.rows[1].includes("'=HYPERLINK(\"x\")"),'formula-looking text escaped');
+ r=g.post({action:'story_log',idt:'t',user:'K',payload:{story:Object.assign({},st,{status:'video',videoUrl:'https://youtu.be/a'})}});
+ A.equal(r.ok,true,'2nd call not rate limited'); A.equal(sh.rows.length,2,'same id → same row');
+ A.ok(sh.rows[1].includes('video')&&sh.rows[1].includes('https://youtu.be/a'),'row updated');
+ g.post({action:'story_log',idt:'t',user:'K',payload:{story:Object.assign({},st,{id:'s2'})}}); A.equal(sh.rows.length,3,'new id → new row');
+ A.equal(g.post({action:'story_log',idt:'t',user:'K',payload:{story:{title:'x'}}}).error,'Story ID nahi mili.');
+ A.equal(g.post({action:'story_log',accessCode:'bad',user:'K',payload:{story:st}}).ok,false,'auth required');
+ console.log('story_log tests OK');
+}

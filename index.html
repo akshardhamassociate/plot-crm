@@ -3739,6 +3739,8 @@ function _storyResHTML(r){
       <button class="btn wide" style="margin-top:8px" onclick="_storySave('review')">📨 Review ke liye bhejo</button>
     </div>`;
 }
+// Har save/badlaav Google Sheet ("Stories" tab) me bhi — background me, UI nahi rukta
+function _storyMirror(s){ try{ Promise.resolve(_aiCall('story_log', { story: s })).catch(()=>{}); }catch(_){} }
 async function _storySave(status){
   const r = story.res; if(!r || story.saving) return;
   const title = (document.getElementById('st_title')||{}).value || r.title || 'Kahani';
@@ -3752,6 +3754,7 @@ async function _storySave(status){
   story.saving = true;
   try{
     await db.collection('stories').doc(id).set(doc, { merge:true });
+    _storyMirror(Object.assign({ id }, (story.list.find(x=>x.id===id)||{}), doc));
     toast(status==='review' ? 'Review ke liye bhej di ✓' : 'Draft save ho gaya ✓');
     story.res = null; story.editId = null; story.form.situation = story.form.goal = story.form.incident = '';
     story.tab = 'list'; await storiesLoad(); render();
@@ -3869,7 +3872,7 @@ async function _storyWrite(id, patch, okMsg, action){
       if(action && !_storyCan(action, Object.assign({ id }, snap.data()), _meEmail(), isAdmin())) throw new Error('Story badal chuki hai — list refresh karke dobara kholo.');
       tx.set(ref, Object.assign({ ts: Date.now() }, patch), { merge:true });
     });
-    const s = story.list.find(x=>x.id===id); if(s) Object.assign(s, patch);
+    const s = story.list.find(x=>x.id===id); if(s){ Object.assign(s, patch, { ts: Date.now() }); _storyMirror(Object.assign({}, s)); }
     const m=document.querySelector('.modal-bg'); if(m) m.remove();
     toast(okMsg); render(); storiesLoad();
     return true;

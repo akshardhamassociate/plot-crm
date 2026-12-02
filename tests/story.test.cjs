@@ -152,6 +152,25 @@ test('ext: _storyRefine empty feedback → error, no call; with feedback sends f
   A.equal(c.story.res.title, 'T2');
 });
 
+/* Sheet mirror */
+test('sheet: _storySave mirrors the saved story to story_log', async () => {
+  const calls = []; const c = ctx({ _aiCall: async (a, p) => { calls.push([a, p]); return {}; },
+    db: { collection: () => ({ doc: id => ({ set: async () => {} }) }) }, storiesLoad: async () => {} });
+  c.story.res = { title: 'T', story: 'S', form: { audience: 'agent' } }; c.story.editId = 'id9';
+  await c._storySave('review');
+  const l = calls.find(x => x[0] === 'story_log'); A.ok(l, 'story_log called');
+  A.equal(l[1].story.id, 'id9'); A.equal(l[1].story.status, 'review'); A.equal(l[1].story.title, 'T');
+});
+test('sheet: approve/video writes mirror the updated story', async () => {
+  const calls = [], writes = [];
+  const c = ctx({ _aiCall: async (a, p) => { calls.push([a, p]); return {}; }, db: dbStub({ status: 'approved', createdBy: 'x', assignee: 'rupesh@x.com' }, writes) });
+  c.story.list = [{ id: 's1', status: 'approved', createdBy: 'x', assignee: 'rupesh@x.com', title: 't', text: 'x' }];
+  c.__els.so_vid = { value: 'https://youtu.be/v' };
+  await c._storyAddVideo('s1');
+  const l = calls.find(x => x[0] === 'story_log'); A.ok(l, 'story_log called');
+  A.equal(l[1].story.id, 's1'); A.equal(l[1].story.status, 'video'); A.equal(l[1].story.videoUrl, 'https://youtu.be/v');
+});
+
 (async () => {
   let fail = 0;
   for (const [n, f] of tests) { try { await f(); console.log('ok  ', n); } catch (e) { fail++; console.log('FAIL', n, '\n     ', e.message); } }

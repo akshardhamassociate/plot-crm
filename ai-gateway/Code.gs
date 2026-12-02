@@ -24,7 +24,8 @@
 const P = PropertiesService.getScriptProperties();
 function prop_(k, d) { const v = P.getProperty(k); return v === null || v === '' ? d : v; }
 
-const ACTIONS = { rewrite: actRewrite_, crm_draft: actCrmDraft_, crm_reply_analyze: actCrmReply_, story_create: actStoryCreate_ };
+const ACTIONS = { rewrite: actRewrite_, crm_draft: actCrmDraft_, crm_reply_analyze: actCrmReply_, story_create: actStoryCreate_, story_log: actStoryLog_ };
+const NO_LIMIT = { story_log: 1 };   // AI call nahi — din ki AI limit me nahi gina jaata
 const LATER = { story_find: 2, crm_plan: 3, extract_image: 4 };
 
 /* ───────────── HTTP ───────────── */
@@ -47,7 +48,7 @@ function doPost(e) {
     } else {
       const fn = ACTIONS[req.action];
       if (!fn) throw userErr_(LATER[req.action] ? 'Ye feature Phase ' + LATER[req.action] + ' mein aayega.' : 'Galat action.');
-      rateLimit_(email || cleanUser_(req.user));
+      if (!NO_LIMIT[req.action]) rateLimit_(email || cleanUser_(req.user));
       out = { ok: true, data: fn(req.payload || {}, req) };
     }
   } catch (err) {
@@ -445,6 +446,39 @@ function actStoryCreate_(p, req) {
     summary: String(o.summary || '').trim().slice(0, 500),
     tags: (Array.isArray(o.tags) ? o.tags : []).map(t => String(t).trim().slice(0, 40)).filter(Boolean).slice(0, 6)
   };
+}
+
+/* ───────────── Action: story_log (har story Google Sheet ke "Stories" tab me — ek story = ek row) ───────────── */
+
+const STORY_HEADERS = ['Story ID', 'Banaya', 'Kisne banaya', 'Kiske liye', 'Lambai', 'Style', 'Situation', 'Kya karwana hai', 'Sachchi ghatna',
+  'Title', 'Kahani', 'Summary', 'Tags', 'Diagnosis', 'Status', 'Favourite', 'Approve kisne', 'Video kaun banayega', 'Video link', 'Last update'];
+
+function cell_(v) {   // '=' / '+' / '-' / '@' se shuru text formula na ban jaaye
+  const t = String(v == null ? '' : v).slice(0, 45000);
+  return /^[=+\-@]/.test(t) ? "'" + t : t;
+}
+
+function actStoryLog_(p) {
+  const s = p && typeof p.story === 'object' && p.story ? p.story : {};
+  const id = String(s.id || '').trim();
+  if (!id) throw userErr_('Story ID nahi mili.');
+  const d = s.diagnosis && typeof s.diagnosis === 'object' ? s.diagnosis : {};
+  const when = ts => (ts && !isNaN(Number(ts))) ? Utilities.formatDate(new Date(Number(ts)), 'Asia/Kolkata', 'dd-MM-yyyy HH:mm') : '';
+  const row = [id, when(s.createdAt), s.createdByName || s.createdBy, s.audience, s.length, s.style, s.situation, s.goal, s.incident,
+    s.title, s.text, s.summary, (Array.isArray(s.tags) ? s.tags : []).join(', '),
+    ['Soch: ' + (d.current || ''), 'Kahan tak: ' + (d.desired || ''), 'Rukawat: ' + (d.barrier || ''), 'Tareeka: ' + (d.strategy || '')].join(' | '),
+    s.status, s.fav ? '⭐' : '', s.approvedByName || s.approvedBy, s.assigneeName || s.assignee, s.videoUrl, when(s.ts)].map(cell_);
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const sh = sheet_('Stories', STORY_HEADERS);
+    const n = sh.getLastRow() - 1;
+    const ids = n > 0 ? sh.getRange(2, 1, n, 1).getValues().map(r => String(r[0])) : [];
+    const i = ids.indexOf(id);
+    if (i >= 0) sh.getRange(i + 2, 1, 1, row.length).setValues([row]);
+    else sh.appendRow(row);
+  } finally { lock.releaseLock(); }
+  return { saved: true };
 }
 
 /* ───────────── Editor se ek baar chalao ───────────── */
