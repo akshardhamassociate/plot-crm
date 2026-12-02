@@ -12,10 +12,10 @@ function ctx(extra) {
     user: { email: 'rupesh@x.com' }, isAdmin: () => false, hudMyName: () => 'Rupesh', esc: s => String(s),
     NAME_BY_EMAIL: { 'bhaveshakd3@gmail.com': 'Bhavesh' }, TEAM_PHONES: {}, toast: () => {}, render: () => {},
     document: { getElementById: id => els[id] || (els[id] = { value: '', textContent: '', innerHTML: '', style: {}, disabled: false }), querySelector: () => null },
-    _aiCall: async () => { throw new Error('no ai in test'); }, _postServer: () => {}, modal: () => {}
+    _aiCall: async () => { throw new Error('no ai in test'); }, _postServer: () => {}, modal: () => {}, route: { view: 'stories' }, fmtDate: d => d, uid: () => 'u1', IC: { wa: '' }
   }, extra || {});
   c.__els = els;
-  vm.createContext(c); vm.runInContext(src, c); return c;
+  vm.createContext(c); vm.runInContext(src + ';this.story=story;', c); return c;
 }
 const tests = [];
 const test = (n, f) => tests.push([n, f]);
@@ -42,7 +42,7 @@ test('_storyErr: missing Firestore rule → clear message', () => {
 test('_storyGenerate: empty goal → no AI call, inline error', async () => {
   let calls = 0; const c = ctx({ _aiCall: async () => { calls++; return {}; } });
   await c._storyGenerate({ audience: 'customer', situation: 'kuch', goal: '', length: '3m', style: 'emotional' });
-  A.equal(calls, 0); A.equal(c.__els.st_err.textContent, 'Saamne wale se kya karwana hai, ye likho.');
+  A.equal(calls, 0); A.equal(c.story.genErr, 'Saamne wale se kya karwana hai, ye likho.');
 });
 
 /* Task 3 */
@@ -85,6 +85,55 @@ test('_storyLib: only video stories, case-insensitive search over title/tags/sum
   A.equal(c._storyLib(list, '').length, 2);
   A.deepEqual(c._storyLib(list, 'referrer').map(x => x.title), ['Sutradhar']);
   A.deepEqual(c._storyLib(list, 'AA NAHI').map(x => x.title), ['Site visit']);
+});
+
+/* Final review fixes */
+function dbStub(fresh, writes) {
+  const ref = { id: 'x', get: async () => ({ exists: !!fresh, data: () => fresh }), set: async (d) => writes.push(d) };
+  return { collection: () => ({ doc: id => Object.assign({}, ref, { id }) }),
+    runTransaction: async fn => fn({ get: async r => r.get(), set: (r, d) => writes.push(d) }) };
+}
+test('fix C1: typed text syncs to state (oninput) and busy disables the button', () => {
+  const c = ctx(); c.story.tab = 'make';
+  const h = c.storiesHTML();
+  ['story.form.situation=this.value', 'story.form.goal=this.value', 'story.form.incident=this.value'].forEach(k => A.ok(h.includes(k), 'oninput ' + k));
+  c.story.busy = true; A.ok(/id="st_go"[^>]*disabled/.test(c.storiesHTML()), 'busy → disabled');
+  c.story.busy = false; c.story.res = { title: 'T', story: 'S', form: {} };
+  const r = c.storiesHTML(); A.ok(r.includes('story.res.title=this.value') && r.includes('story.res.story=this.value'), 'result edits sync');
+});
+test('fix C1: generate result lands in state (not detached DOM), sets editId, 150s timeout', async () => {
+  let ms; const c = ctx({ _aiCall: async (a, p, t) => { ms = t; return { title: 'T', story: 'S' }; } });
+  await c._storyGenerate({ audience: 'customer', situation: 's', goal: 'g', length: '10m', style: 'emotional' });
+  A.equal(c.story.res.title, 'T'); A.equal(c.story.busy, false); A.ok(c.story.editId, 'editId set → no duplicate on double save');
+  A.ok(ms >= 150000, 'timeout >= 150s');
+  const c2 = ctx({ _aiCall: async () => { throw new Error('AI busy'); } });
+  await c2._storyGenerate({ situation: 's', goal: 'g' }); A.equal(c2.story.genErr, 'AI busy'); A.equal(c2.story.busy, false);
+});
+test('fix C1/M6: double save uses one id', async () => {
+  const ids = []; const c = ctx({ db: { collection: () => ({ doc: id => ({ set: async () => { ids.push(id); } }) }) }, uid: (() => { let n = 0; return () => 'id' + (++n); })() });
+  c.story.res = { title: 'T', story: 'S', form: {} }; c.story.editId = 'fixed1';
+  await Promise.all([c._storySave('draft'), c._storySave('draft')]);
+  A.ok(ids.every(x => x === 'fixed1'), 'same id: ' + ids.join(','));
+});
+test('fix I2: stale UI cannot roll back an approved story', async () => {
+  const writes = []; const c = ctx({ db: dbStub({ status: 'approved', createdBy: 'rupesh@x.com' }, writes) });
+  c.story.list = [{ id: 's1', status: 'draft', createdBy: 'rupesh@x.com', title: 't', text: 'x' }];
+  await c._storyUpdate('s1', 'review');
+  A.equal(writes.length, 0, 'no write'); A.ok(c.__els.so_err.textContent.includes('badal chuki'), 'stale message');
+});
+test('fix I2: fresh state allows the write', async () => {
+  const writes = []; const c = ctx({ db: dbStub({ status: 'draft', createdBy: 'rupesh@x.com' }, writes) });
+  c.story.list = [{ id: 's1', status: 'draft', createdBy: 'rupesh@x.com', title: 't', text: 'x' }];
+  await c._storyUpdate('s1', 'review'); A.equal(writes.length, 1); A.equal(writes[0].status, 'review');
+});
+test('fix I3: unsafe videoUrl is never rendered as a link', () => {
+  let shown = ''; const c = ctx({ modal: h => { shown = h; }, IC: { wa: '' } });
+  const bad = { id: 's9', status: 'video', title: 't', text: 'x', videoUrl: 'javascript:alert(1)' };
+  c.story.list = [bad];
+  A.ok(!c._stLibCard(bad).includes('javascript:'), 'lib card'); c.openStory('s9'); A.ok(!shown.includes('javascript:'), 'modal');
+});
+test('fix M9: huddle-only users can open Story Maker', () => {
+  A.ok(/isHuddleOnly\(\) && !\[[^\]]*'stories'/.test(html), "'stories' in huddle-only allow-list");
 });
 
 (async () => {
