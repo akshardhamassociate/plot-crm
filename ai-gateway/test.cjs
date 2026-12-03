@@ -167,7 +167,7 @@ console.log('gateway tests OK');
  const g=make({...P,DAILY_LIMIT_PER_USER:'50'},(i,url)=>idtOk(i,url)||[200,gem(JSON.stringify(S))]);
  const sysOf=p=>{ g.post({action:'story_create',idt:'t',user:'K',payload:Object.assign({},base,p)}); return g.calls.at(-1).body.systemInstruction.parts[0].text; };
  let s=sysOf({});
- ['TWO-CHARACTER COMPARISON','FICTIONAL NAMES','TIME PERIOD','CHARACTER FIRST'].forEach(k=>A.ok(s.includes(k),'principle '+k));
+ ['TWO-CHARACTER COMPARISON','FICTIONAL NAMES','TIME PERIOD','CHARACTER FIRST','SAY IT IS A STORY','Never exaggerate','intelligence','clichés','never generic','Business Result'].forEach(k=>A.ok(s.includes(k),'principle '+k));
  A.ok(!s.includes('OWN DRAFT')&&!s.includes('EXISTING TAGS'));
  A.ok(sysOf({style:'compare'}).includes('Style: TWO CHARACTERS'),'compare style');
  A.ok(!sysOf({incident:'Asli kissa'}).includes('change names only if asked'),'real names are always changed');
