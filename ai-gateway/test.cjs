@@ -177,3 +177,12 @@ console.log('gateway tests OK');
  A.ok(s.includes('EXISTING TAGS')&&s.includes('tag39.')&&!s.includes('tag40.'),'max 40 tags');
  console.log('story meeting-2 tests OK');
 }
+// ── 25 story principles: poori list, sahi ginti, aur likhne ke baad khud jaanch ──
+{
+ const src25=fs.readFileSync(require('path').join(__dirname,'Code.gs'),'utf8'), c={}; vm.createContext(c);
+ vm.runInContext(src25.slice(src25.indexOf('const STORY_SYSTEM'),src25.indexOf('function actStoryCreate_'))+';this.S=STORY_SYSTEM;',c);
+ const nums=[...c.S.matchAll(/^(\d+)\. /gm)].map(m=>+m[1]);
+ A.equal(nums.join(),Array.from({length:25},(_,i)=>i+1).join(),'1..25 in order');
+ ['ENDING FIRST','OPPOSITE START','BUT / THEREFORE','STAKES','NO LUCKY RESCUE','SAME WORRY','SELF-CHECK','UNDER 150 WORDS'].forEach(k=>A.ok(c.S.includes(k),k));
+ console.log('25 principles tests OK');
+}
