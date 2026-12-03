@@ -3665,9 +3665,9 @@ const leadLink = id => PUBLIC_URL + '#lead=' + encodeURIComponent(id);
 // ── STORY ──  (Story Maker: ASOS ka logic, sirf Akshardham ke liye — AI Gateway story_create)
 const STORY_AUD = [['customer','👤 Customer'],['agent','🤝 Agent/Partner'],['colonizer','🏗️ Colonizer'],['sarpanch','🧓 Sarpanch'],['team','🏢 Team'],['vendor','🧱 Thekedar']];
 const STORY_LEN = [['30s','30 sec'],['1m','1 min'],['3m','3 min'],['5m','5 min'],['10m','10 min']];
-const STORY_STYLE = [['emotional','❤️ Emotional'],['logical','🧠 Logical'],['inspirational','🌟 Inspirational']];
+const STORY_STYLE = [['emotional','❤️ Emotional'],['logical','🧠 Logical'],['inspirational','🌟 Inspirational'],['compare','👥 Do logon ki tulna']];
 const STORY_ST = { draft:['✏️ Draft','#475569','#eef2f7'], review:['🕒 Review me','#b45309','#fef3c7'], approved:['✅ Approved — video baaki','#047857','#d1fae5'], video:['🎬 Video ready','#4338ca','#eef0ff'] };
-const story = { tab:'make', list:[], loaded:false, err:'', form:{ audience:'customer', length:'3m', style:'emotional', situation:'', goal:'', incident:'' }, res:null, editId:null, busy:false, genErr:'' };
+const story = { tab:'make', list:[], loaded:false, err:'', form:{ audience:'customer', length:'3m', style:'emotional', situation:'', goal:'', incident:'', draft:'' }, res:null, editId:null, busy:false, genErr:'' };
 const _stLab = (arr,k) => ((arr.find(x=>x[0]===k)||[,''])[1]);
 
 function _storyValidate(f){
@@ -3675,9 +3675,11 @@ function _storyValidate(f){
   if(!String(f.goal||'').trim()) return 'Saamne wale se kya karwana hai, ye likho.';
   return '';
 }
-function _storyPayload(f, favs){
+function _storyPayload(f, favs, tags){
   const p = { audience:f.audience, situation:String(f.situation||'').trim(), goal:String(f.goal||'').trim(), length:f.length, style:f.style };
   const inc = String(f.incident||'').trim(); if(inc) p.incident = inc;
+  const dr = String(f.draft||'').trim(); if(dr) p.draft = dr;
+  if((tags||[]).length) p.knownTags = tags.slice(0,40);
   p.favorites = (favs||[]).slice(0,3).map(x=>({ title:String(x.title||'').slice(0,120), text:String(x.text||'').slice(0,1200) }));
   return p;
 }
@@ -3686,7 +3688,7 @@ function _storyErr(e){
   return (e && e.message) || String(e||'Kuch gadbad hui');
 }
 function _storyForm(){   // DOM se form padho (chip dabane pe likha hua na mite)
-  ['situation','goal','incident'].forEach(k=>{ const el=document.getElementById('st_'+k); if(el && 'value' in el) story.form[k]=el.value; });
+  ['situation','goal','incident','draft'].forEach(k=>{ const el=document.getElementById('st_'+k); if(el && 'value' in el) story.form[k]=el.value; });
   return Object.assign({}, story.form);
 }
 function _stPick(k, v){ _storyForm(); story.form[k]=v; render(); }
@@ -3698,7 +3700,7 @@ async function _storyGenerate(f){
   if(bad){ render(); return; }
   story.busy = true; render();
   try{
-    const out = await _aiCall('story_create', _storyPayload(f, _storyFavs(story.list)), 150000);
+    const out = await _aiCall('story_create', _storyPayload(f, _storyFavs(story.list), _storyTagCounts(story.list).map(x=>x[0])), 150000);
     story.res = Object.assign({}, out, { form: Object.assign({}, f) }); story.editId = uid();   // ek hi id → double save pe duplicate nahi
   }catch(e){ story.genErr = e.message; }
   story.busy = false; render();
@@ -3709,7 +3711,7 @@ async function _storyRefine(){
   const fb = ((document.getElementById('st_fb')||{}).value||'').trim();
   if(!fb){ story.genErr = 'Kya sudhaarna hai, likho.'; render(); return; }
   const d = r.diagnosis || {}, cut = v => String(v||'').slice(0,500);
-  const p = Object.assign(_storyPayload(r.form||{}, _storyFavs(story.list)), { feedback: fb, prevDiagnosis: { current:cut(d.current), desired:cut(d.desired), barrier:cut(d.barrier), strategy:cut(d.strategy) } });
+  const p = Object.assign(_storyPayload(r.form||{}, _storyFavs(story.list), _storyTagCounts(story.list).map(x=>x[0])), { feedback: fb, prevDiagnosis: { current:cut(d.current), desired:cut(d.desired), barrier:cut(d.barrier), strategy:cut(d.strategy) } });
   story.busy = true; story.genErr = ''; render();
   try{ const out = await _aiCall('story_create', p, 150000); story.res = Object.assign({}, out, { form: r.form }); }
   catch(e){ story.genErr = e.message; }
@@ -3733,7 +3735,7 @@ function _storyResHTML(r){
       <div class="field"><label>Title</label><input id="st_title" value="${esc(r.title||'')}" oninput="story.res.title=this.value"></div>
       <div class="field"><label>Kahani (badal sakte ho) · ${esc(_stLab(STORY_STYLE,(r.form||{}).style))} · ${esc(_stLab(STORY_LEN,(r.form||{}).length))}</label>
         <textarea id="st_text" rows="14" style="width:100%;line-height:1.6;font-family:'Noto Sans Devanagari',inherit" oninput="story.res.story=this.value">${esc(r.story||'')}</textarea></div>
-      ${(r.tags||[]).length?`<div class="tiny" style="margin:-4px 0 10px">${r.tags.map(t=>'#'+esc(t)).join(' ')}</div>`:''}
+      <div class="field"><label>Tags (comma lagao) — baad me isi se kahani milegi</label><input id="st_tags" value="${esc((r.tags||[]).join(', '))}" oninput="story.res.tags=_storyTags(this.value)" placeholder="site visit, daam, bharosa"></div>
       <div class="row" style="gap:8px"><button class="btn ghost grow" onclick="_storyOtherStyle()">🔁 Doosri style</button>
         <button class="btn ghost grow" onclick="_storySave('draft')">💾 Draft save</button></div>
       <button class="btn wide" style="margin-top:8px" onclick="_storySave('review')">📨 Review ke liye bhejo</button>
@@ -3756,7 +3758,7 @@ async function _storySave(status){
     await db.collection('stories').doc(id).set(doc, { merge:true });
     _storyMirror(Object.assign({ id }, (story.list.find(x=>x.id===id)||{}), doc));
     toast(status==='review' ? 'Review ke liye bhej di ✓' : 'Draft save ho gaya ✓');
-    story.res = null; story.editId = null; story.form.situation = story.form.goal = story.form.incident = '';
+    story.res = null; story.editId = null; story.form.situation = story.form.goal = story.form.incident = story.form.draft = '';
     story.tab = 'list'; await storiesLoad(); render();
   }catch(e){ alert(_storyErr(e)); }
   story.saving = false;
@@ -3791,6 +3793,8 @@ function storiesHTML(){
         <label>Style</label>${chips('style', STORY_STYLE, '30%')}
         <details ${f.incident?'open':''}><summary class="tiny" style="font-weight:800;color:var(--brand);cursor:pointer;margin-bottom:8px">＋ Sachchi ghatna (optional)</summary>
           <textarea id="st_incident" rows="4" oninput="story.form.incident=this.value" placeholder="Koi asli kissa ho to likho — AI usi par kahani banayega">${esc(f.incident)}</textarea></details>
+        <details ${f.draft?'open':''} style="margin-top:6px"><summary class="tiny" style="font-weight:800;color:var(--brand);cursor:pointer;margin-bottom:8px">＋ Apna draft (optional)</summary>
+          <textarea id="st_draft" rows="6" oninput="story.form.draft=this.value" placeholder="Kahani khud likhi hai? Yahan paste karo — AI use sudhaar dega, ghatna nahi badlega">${esc(f.draft)}</textarea></details>
         <button class="btn wide" id="st_go" style="margin-top:12px" ${story.busy?'disabled':''} onclick="_storyGenerate(_storyForm())">${story.busy?'✨ Kahani ban rahi hai… (lambi story me 1-2 min)':'✨ Story banao'}</button>
         <div class="tiny" id="st_err" style="${story.genErr?'':'display:none;'}color:var(--danger);margin-top:8px">${esc(story.genErr||'')}</div>
       </div>
@@ -3799,6 +3803,7 @@ function storiesHTML(){
     const list = story.tab==='list' ? story.list : story.tab==='fav' ? story.list.filter(s=>s.fav) : _storyLib(story.list, story.q||'');
     body = (story.err?`<div class="card" style="padding:12px;background:#fef2f2;border-color:#fecaca;color:#991b1b">${esc(story.err)}</div>`:'') +
       (story.tab==='lib'?`<input id="st_q" placeholder="🔎 Khojo — jaise referrer, site visit" value="${esc(story.q||'')}" style="margin-bottom:10px" oninput="story.q=this.value;_stLibRender()">`:'') +
+      (story.tab==='lib'?`<div class="scroll-x" style="display:flex;gap:6px;margin-bottom:10px">${_storyTagCounts(_storyLib(story.list,'')).slice(0,15).map(([t,n])=>`<span class="chip ${(story.q||'').toLowerCase()===t.toLowerCase()?'on':''}" style="white-space:nowrap" data-t="${esc(t)}" onclick="_stTag(this.dataset.t)">#${esc(t)} ${n}</span>`).join('')}</div>`:'') +
       `<div id="st_list">${_stListHTML(list)}</div>`;
   }
   return `<div class="main-inner">
@@ -3810,9 +3815,19 @@ function _stListHTML(list){
   if(!story.loaded && !story.err) return '<div class="tiny">Load ho raha hai…</div>';
   return list.length ? list.map(story.tab==='lib'?_stLibCard:_stCard).join('') : '<div class="tiny">Abhi kuch nahi.</div>';
 }
+// Story bank ke tags: saaf karo, aur jo sabse zyada chalte hain unhe upar rakho
+function _storyTags(v){
+  const seen = new Set();
+  return String(v||'').split(',').map(t=>t.replace(/^[\s#]+/,'').trim().slice(0,40)).filter(t=>t && !seen.has(t.toLowerCase()) && seen.add(t.toLowerCase())).slice(0,8);
+}
+function _storyTagCounts(list){
+  const m = new Map();
+  (list||[]).forEach(s=>(Array.isArray(s.tags)?s.tags:[]).forEach(t=>{ const k=String(t).toLowerCase(), x=m.get(k)||[String(t),0]; x[1]++; m.set(k,x); }));
+  return [...m.values()].sort((a,b)=>b[1]-a[1]);
+}
+function _stTag(t){ story.q = story.q===t ? '' : t; render(); }
 function _stLibRender(){ const el=document.getElementById('st_list'); if(el) el.innerHTML=_stListHTML(_storyLib(story.list, story.q||'')); }
 // Review → Approve → Video (approve sirf admin; video wala approve ke waqt chuna jaata hai)
-const STORY_MIN = { '30s':'30 second', '1m':'1 minute', '3m':'3 minute', '5m':'5 minute', '10m':'10 minute' };
 function _storyCan(action, s, email, admin){
   const me = String(email||'').toLowerCase(), own = me && String(s.createdBy||'').toLowerCase()===me;
   switch(action){
@@ -3820,17 +3835,17 @@ function _storyCan(action, s, email, admin){
     case 'submit':   return own && s.status==='draft';
     case 'approve':  return !!admin && (s.status==='review' || s.status==='draft');
     case 'star':     return !!admin;
-    case 'addVideo': return s.status==='approved' && (!!admin || (!!me && String(s.assignee||'').toLowerCase()===me));
+    case 'addVideo': return s.status==='approved' && (!!admin || !!own || (!!me && String(s.assignee||'').toLowerCase()===me));   // har koi apni kahani ka video khud bana sakta hai
+    case 'tag':      return !!admin || !!own;
   }
   return false;
 }
-function _storyNotebookText(s){
-  return ['NotebookLM — Video Overview banana hai',
-    'Bhasha: Hindi (saral, bolchal wali)',
-    'Lambai: lagbhag ' + (STORY_MIN[s.length]||'3 minute'),
-    'Audience: ' + (_stLab(STORY_AUD, s.audience)||'Customer').replace(/^\S+\s/,''),
-    'Niyam: neeche wali kahani ko hi sunao — koi naya tathya, daam ya vaada mat jodo. Akshardham Associates (Jhalawar, Kota, Khanpur, Sarola).',
-    '', 'Title: ' + (s.title||''), '', 'Kahani:', s.text||''].join('\n');
+function _storyNotebookText(s){ return (s.title||'') + '\n\n' + (s.text||''); }   // source me sirf kahani — nirdesh alag prompt me
+function _storyVideoFormat(s){ return ['30s','1m'].includes(s.length) ? 'Short' : 'Explainer'; }   // Google minute chunne nahi deta: Short ~60 sec
+function _storyVideoPrompt(s){
+  return 'Is source ko ek kahani ki tarah shuru se ant tak, usi kram me sunao. Summary ya review mat banao, aur "is document me" jaisa mat bolo. ' +
+    'Bhasha: saral, bolchal wali Hindi. Darshak: ' + (_stLab(STORY_AUD, s.audience)||'👤 Customer').replace(/^\S+\s/,'') + '. ' +
+    'Koi naya tathya, daam, tarikh ya vaada mat jodo. Drishya Rajasthan ke chhote shehar aur gaon jaise rakho. Ant me kahani ki seekh ek line me bolo.';
 }
 function _storyVideoOk(u){ return /^https?:\/\/\S+$/i.test(String(u||'').trim()); }
 function _meEmail(){ return ((user&&user.email)||'').toLowerCase(); }
@@ -3849,13 +3864,21 @@ function openStory(id){
     ${s.assigneeName&&s.status==='approved'?`<div class="tiny" style="margin-top:8px">🎬 Video banayenge: <b>${esc(s.assigneeName)}</b></div>`:''}
     <div class="tiny" id="so_err" style="display:none;color:var(--danger);margin-top:8px"></div>
     <div style="display:flex;flex-direction:column;gap:8px;margin-top:12px">
-      ${can('edit')?`<button class="btn ghost wide" onclick="_storyUpdate('${esc(id)}')">💾 Badlaav save</button>`:''}
+      ${can('tag')?`<div class="field" style="margin:0"><label>Tags (comma lagao)</label><input id="so_tags" value="${esc((Array.isArray(s.tags)?s.tags:[]).join(', '))}"></div>`:''}
+      ${can('edit')?`<button class="btn ghost wide" onclick="_storyUpdate('${esc(id)}')">💾 Badlaav save</button>`:can('tag')?`<button class="btn ghost wide" onclick="_storySaveTags('${esc(id)}')">🏷️ Tags save</button>`:''}
       ${can('submit')?`<button class="btn wide" onclick="_storyUpdate('${esc(id)}','review')">📨 Review ke liye bhejo</button>`:''}
       ${can('star')?`<button class="btn ghost wide" onclick="_storyToggleFav('${esc(id)}')">${s.fav?'☆ Favourite se hatao':'⭐ Favourite banao'}</button>`:''}
       ${can('approve')?`<div class="card" style="padding:10px 12px"><label>Video kaun banayega?</label>
-          <select id="so_asg">${team.map(([e,n])=>`<option value="${esc(e)}" ${e===(s.assignee||'bhaveshakd3@gmail.com')?'selected':''}>${esc(n)}</option>`).join('')}</select>
+          <select id="so_asg">${team.map(([e,n])=>`<option value="${esc(e)}" ${e===(s.assignee||(NAME_BY_EMAIL[s.createdBy]?s.createdBy:'bhaveshakd3@gmail.com'))?'selected':''}>${esc(n)}</option>`).join('')}</select>
           <button class="btn wide" style="margin-top:8px;background:#047857" onclick="_storyApprove('${esc(id)}')">✅ Approve — video banwao</button></div>`:''}
-      ${can('addVideo')?`<div class="card" style="padding:10px 12px"><button class="btn ghost wide" onclick="_storyCopyNB('${esc(id)}')">📋 NotebookLM ke liye copy</button>
+      ${can('addVideo')?`<div class="card" style="padding:10px 12px"><div class="tiny" style="line-height:1.75;margin-bottom:8px;color:var(--ink)"><b>Video banane ke steps</b> (computer pe aasaan)<br>
+            1. <a href="https://notebook.google.com" target="_blank" rel="noopener" style="color:var(--brand);font-weight:700">notebook.google.com</a> kholo, naya notebook banao<br>
+            2. <b>Add sources</b> me kahani paste karo<br>
+            3. <b>Studio → Video Overview</b>: Format <b>${_storyVideoFormat(s)}</b>, Language <b>Hindi</b><br>
+            4. Prompt wale box me video prompt paste karo → <b>Generate now</b> (30 min+ lag sakte hain)<br>
+            5. Video download karo, YouTube / Drive pe daalo, link neeche</div>
+          <div class="row" style="gap:8px"><button class="btn ghost grow" onclick="_storyCopyNB('${esc(id)}')">📋 Kahani copy</button>
+          <button class="btn ghost grow" onclick="_storyCopyNB('${esc(id)}',1)">🎬 Prompt copy</button></div>
           <div class="field" style="margin-top:8px"><label>Video ka link (YouTube / Drive)</label><input id="so_vid" placeholder="https://…"></div>
           <button class="btn wide" style="background:#4338ca" onclick="_storyAddVideo('${esc(id)}')">🎬 Video link save</button></div>`:''}
       ${s.status==='video'?`<button class="btn wa wide" onclick="_storyShare('${esc(id)}')">${IC.wa} WhatsApp pe bhejo</button>`:''}
@@ -3880,7 +3903,12 @@ async function _storyWrite(id, patch, okMsg, action){
 }
 function _storyEdits(s){
   const t=document.getElementById('so_title'), x=document.getElementById('so_text');
-  return (t && x) ? { title: t.value.trim()||s.title, text: x.value } : {};
+  const g=document.getElementById('so_tags');
+  return Object.assign((t && x) ? { title: t.value.trim()||s.title, text: x.value } : {}, g && g.value!=null ? { tags: _storyTags(g.value) } : {});
+}
+async function _storySaveTags(id){
+  const s = story.list.find(x=>x.id===id); if(!s || !_storyCan('tag', s, _meEmail(), isAdmin())) return;
+  await _storyWrite(id, { tags: _storyTags(document.getElementById('so_tags').value) }, 'Tags save ho gaye ✓', 'tag');
 }
 async function _storyUpdate(id, status){
   const s = story.list.find(x=>x.id===id); if(!s) return;
@@ -3899,11 +3927,11 @@ async function _storyApprove(id){
   _postServer('tag', { leadId:'', leadName:'📖 '+(s.title||'Kahani'), to:[asg], by, msg:'Story approve hui — NotebookLM se video banao (Plot CRM → Story Maker)' });
   const ph = TEAM_PHONES[asgName];
   if(ph && confirm(asgName+' ko WhatsApp pe bhi batayein?'))
-    window.open(_aiWaUrl(ph, '📖 Story approve hui: "'+(s.title||'')+'"\nPlot CRM → More → Story Maker → Stories me kholo, "NotebookLM ke liye copy" karke video banao aur link daal do 🙏'), '_blank');
+    window.open(_aiWaUrl(ph, '📖 Story approve hui: "'+(s.title||'')+'"\nPlot CRM → More → Story Maker → Stories me kholo, wahan likhe steps se video banao aur link daal do 🙏'), '_blank');
 }
-function _storyCopyNB(id){
+function _storyCopyNB(id, prompt){
   const s = story.list.find(x=>x.id===id); if(!s) return;
-  const t = _storyNotebookText(Object.assign({}, s, _storyEdits(s)));
+  const t = (prompt ? _storyVideoPrompt : _storyNotebookText)(Object.assign({}, s, _storyEdits(s)));
   (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(()=>toast('Copy ho gaya ✓ — NotebookLM me paste karo'),
     ()=>{ const ta=document.createElement('textarea'); ta.value=t; ta.style.cssText='position:fixed;opacity:0'; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); toast('Copy ho gaya ✓'); });
 }

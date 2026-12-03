@@ -383,7 +383,8 @@ const STORY_WORDS = { '30s': 70, '1m': 140, '3m': 400, '5m': 650, '10m': 1300 };
 const STORY_STYLES = {
   emotional: 'EMOTIONAL — empathy, human connection, a real-feeling transformation',
   logical: 'LOGICAL — believable events, business thinking, evidence and credibility',
-  inspirational: 'INSPIRATIONAL — vision, purpose, hope, long-term thinking'
+  inspirational: 'INSPIRATIONAL — vision, purpose, hope, long-term thinking',
+  compare: 'TWO CHARACTERS — build the whole story on the two-character comparison described in the rules'
 };
 const STORY_AUD = {
   customer: 'Customer (family buying a plot)', agent: 'Agent / Partner / Referrer', colonizer: 'Colonizer (fellow developer)',
@@ -400,6 +401,10 @@ const STORY_SYSTEM = [
   '- Diagnose first, then write.',
   '- Ethical persuasion only. Never fabricate facts presented as true: no invented prices, plot sizes, dates, offers, promises, statistics or named real people. If the user gives a real incident, build on it faithfully; otherwise the story is fictional but realistic.',
   '- Show, don\'t tell. Specific, believable local detail. One core lesson. End with a memorable line and a gentle call to action.',
+  '- CHARACTER FIRST: before anything happens, make the listener know the person — work, family, place, one small habit.',
+  '- FICTIONAL NAMES: every person and company except Akshardham gets an invented name, even when the incident is real.',
+  '- TIME PERIOD: say when it happens (e.g. "do saal pehle, Diwali ke baad") so it feels lived; never claim an exact real date that was not given.',
+  '- TWO-CHARACTER COMPARISON (use when the lesson is about a choice or a habit): two people face the same situation and choose differently; show both results side by side and let the listener draw the lesson. Example: one keeps saying "kal aaunga" and loses respect; the other says his real difficulty openly and earns respect and, later, help. Saying a clear no is not bad; putting people off is.',
   '- STRUCTURE: Character → Goal → Conflict → Decision → Action → Transformation → Lesson → Call To Action. The audience member is the hero; Akshardham is the guide.',
   '- PSYCHOLOGICAL PRINCIPLES (use only what naturally fits): Identity, Curiosity Gap, Loss Aversion, Social Proof, Authority, Commitment & Consistency, Reciprocity, truthful Scarcity, Hope, Fear Reduction, Trust Building, Mental Simulation, Peak-End Effect, Contrast, Future Self Visualization, Belonging, Ownership, Status, Meaning, Purpose.',
   '- STORY STRATEGY: pick the best-fitting category from [Founder Story, Customer Transformation Story, Failure Story, Lesson Story, Vision Story, Future Story, Case Study, Culture Story, Employee Story, Risk Story, Objection Story, Transformation Story, Social Proof Story, Hero Journey, Metaphor Story, Analogy Story, Historical Story, Personal Story, Decision Story, Problem-Solution Story] and say why it fits the psychological shift needed.',
@@ -416,6 +421,8 @@ function actStoryCreate_(p, req) {
   const style = pick_(STORY_STYLES, p.style, 'emotional');
   const aud = STORY_AUD[p.audience] || STORY_AUD.customer;
   const incident = String(p.incident || '').trim().slice(0, 2000);
+  const draft = String(p.draft || '').trim().slice(0, 6000);
+  const known = (Array.isArray(p.knownTags) ? p.knownTags : []).slice(0, 40).map(t => String(t).slice(0, 40));
   const fb = String(p.feedback || '').trim().slice(0, 800);
   const pd = p.prevDiagnosis && typeof p.prevDiagnosis === 'object' ? p.prevDiagnosis : null;
   const favs = (Array.isArray(p.favorites) ? p.favorites : []).slice(0, 3)
@@ -427,8 +434,10 @@ function actStoryCreate_(p, req) {
     'What we want the audience to do after the story: ' + goal,
     'Style: ' + STORY_STYLES[style],
     'Length: about ' + words + ' words of story text (for narration).',
-    incident ? 'Real incident to build on (keep its facts, you may change names only if asked):\n' + incident : 'No real incident given — make it fictional but realistic, set in our region.'
+    incident ? 'Real incident to build on (keep its events, always change the names):\n' + incident : 'No real incident given — make it fictional but realistic, set in our region.'
   ].join('\n') +
+  (draft ? '\n\nOWN DRAFT — the team member wrote this. Turn it into the story: keep its events, order and meaning; improve language, flow and ending:\n' + draft : '') +
+  (known.length ? '\n\nEXISTING TAGS in our story bank — reuse these wherever they fit, add a new tag only when none does: ' + known.join(', ') : '') +
   (fb ? '\n\nUSER FEEDBACK on your previous diagnosis — revise the diagnosis to address it directly, then rewrite the story to match:\n' + fb +
     (pd ? '\nPrevious diagnosis: current=' + String(pd.current || '').slice(0, 500) + ' | desired=' + String(pd.desired || '').slice(0, 500) + ' | barrier=' + String(pd.barrier || '').slice(0, 500) + ' | strategy=' + String(pd.strategy || '').slice(0, 500) : '') : '') +
   (favs.length ? '\n\nFAVOURITE STORIES — the owner loved these; match their taste, tone and simplicity (do not copy them):\n' + favs.join('\n\n') : '') +

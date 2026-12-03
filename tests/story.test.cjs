@@ -57,12 +57,14 @@ test('_storyCan: permission matrix', () => {
   A.equal(c._storyCan('approve', vd, boss, true), false);
   A.equal(c._storyCan('star', vd, me, false), false);  A.equal(c._storyCan('star', vd, boss, true), true);
   A.equal(c._storyCan('addVideo', ap, vid, false), true); A.equal(c._storyCan('addVideo', rv, vid, false), false);
-  A.equal(c._storyCan('addVideo', ap, me, false), false); A.equal(c._storyCan('addVideo', ap, boss, true), true);
+  A.equal(c._storyCan('addVideo', ap, me, false), true); A.equal(c._storyCan('addVideo', ap, 'other@x.com', false), false); A.equal(c._storyCan('addVideo', ap, boss, true), true);
 });
-test('_storyNotebookText: title, story, Hindi, minutes', () => {
-  const c = ctx();
-  const t = c._storyNotebookText({ title: 'सूत्रधार', text: 'एक बार की बात है', length: '5m', audience: 'agent' });
-  ['सूत्रधार', 'एक बार की बात है', 'Hindi', '5 minute'].forEach(k => A.ok(t.includes(k), 'has ' + k));
+test('NotebookLM: story text has only the story; prompt has Hindi and no-new-facts; format follows length', () => {
+  const c = ctx(), st = { title: 'सूत्रधार', text: 'एक बार की बात है', length: '5m', audience: 'agent' };
+  A.equal(c._storyNotebookText(st), 'सूत्रधार\n\nएक बार की बात है');
+  const p = c._storyVideoPrompt(st);
+  A.ok(p.includes('Hindi') && p.includes('Agent') && !p.includes('एक बार की बात है'));
+  A.equal(c._storyVideoFormat(st), 'Explainer'); A.equal(c._storyVideoFormat({ length: '1m' }), 'Short');
 });
 test('_storyVideoOk: only http(s) links', () => {
   const c = ctx();
@@ -169,6 +171,38 @@ test('sheet: approve/video writes mirror the updated story', async () => {
   await c._storyAddVideo('s1');
   const l = calls.find(x => x[0] === 'story_log'); A.ok(l, 'story_log called');
   A.equal(l[1].story.id, 's1'); A.equal(l[1].story.status, 'video'); A.equal(l[1].story.videoUrl, 'https://youtu.be/v');
+});
+
+/* Meeting 2 */
+test('tags: clean, case-insensitive unique, max 8', () => {
+  const c = ctx();
+  A.equal(c._storyTags('Site visit, #bharosa ,, site VISIT').join('|'), 'Site visit|bharosa');
+  A.equal(c._storyTags('1,2,3,4,5,6,7,8,9,10').length, 8); A.equal(c._storyTags('').length, 0);
+});
+test('tag counts: most used first, case merged, bad tags ignored', () => {
+  const c = ctx(); const r = c._storyTagCounts([{ tags: ['Bharosa', 'daam'] }, { tags: ['bharosa'] }, { tags: 'oops' }, {}]);
+  A.equal(r.map(x => x.join(':')).join('|'), 'Bharosa:2|daam:1');
+});
+test('payload: own draft and known tags go to AI only when present', () => {
+  const c = ctx(), f = { audience: 'team', situation: 's', goal: 'g', length: '1m', style: 'compare', draft: ' mera draft ' };
+  const p = c._storyPayload(f, [], ['daam']); A.equal(p.draft, 'mera draft'); A.equal(p.knownTags.join(), 'daam');
+  const q = c._storyPayload(Object.assign({}, f, { draft: ' ' }), []); A.ok(!('draft' in q) && !('knownTags' in q));
+});
+test('tag permission: admin or creator, even after the video is ready', () => {
+  const c = ctx(), v = { status: 'video', createdBy: 'rupesh@x.com' };
+  A.equal(c._storyCan('tag', v, 'rupesh@x.com', false), true); A.equal(c._storyCan('tag', v, 'x@x.com', true), true); A.equal(c._storyCan('tag', v, 'x@x.com', false), false);
+});
+test('saving tags on a ready video writes only tags', async () => {
+  const writes = []; const fresh = { status: 'video', createdBy: 'rupesh@x.com' };
+  const c = ctx({ db: dbStub(fresh, writes) }); c.document.getElementById = id => id === 'so_tags' ? { value: 'daam, bharosa' } : (id === 'so_title' || id === 'so_text') ? null : { style: {} };
+  c.story.list = [Object.assign({ id: 's1', title: 't', text: 'x' }, fresh)];
+  await c._storySaveTags('s1');
+  A.equal(writes.length, 1); A.equal(writes[0].tags.join(), 'daam,bharosa'); A.ok(!('text' in writes[0]) && !('status' in writes[0]));
+});
+test('library shows tag filter chips from ready videos only', () => {
+  const c = ctx(); c.story.tab = 'lib'; c.story.loaded = true;
+  c.story.list = [{ id: 'a', status: 'video', title: 'A', tags: ['daam'] }, { id: 'b', status: 'draft', title: 'B', tags: ['chhupa'] }];
+  const h = c.storiesHTML(); A.ok(h.includes('data-t="daam"')); A.ok(!h.includes('chhupa'));
 });
 
 (async () => {

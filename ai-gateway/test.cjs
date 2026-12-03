@@ -159,3 +159,21 @@ console.log('gateway tests OK');
  A.equal(g.post({action:'story_log',accessCode:'bad',user:'K',payload:{story:st}}).ok,false,'auth required');
  console.log('story_log tests OK');
 }
+// ── Meeting 2 (2026-12-03): do characters ki tulna, kaalpanik naam, apna draft, tag reuse ──
+{
+ const idtOk=(i,url)=>url.includes('identitytoolkit')?[200,{users:[{email:'k@x.com'}]}]:null;
+ const S={title:'T',diagnosis:{},story:'कहानी',summary:'x',tags:[]};
+ const base={audience:'customer',situation:'s',goal:'g',length:'1m',style:'emotional'};
+ const g=make({...P,DAILY_LIMIT_PER_USER:'50'},(i,url)=>idtOk(i,url)||[200,gem(JSON.stringify(S))]);
+ const sysOf=p=>{ g.post({action:'story_create',idt:'t',user:'K',payload:Object.assign({},base,p)}); return g.calls.at(-1).body.systemInstruction.parts[0].text; };
+ let s=sysOf({});
+ ['TWO-CHARACTER COMPARISON','FICTIONAL NAMES','TIME PERIOD','CHARACTER FIRST'].forEach(k=>A.ok(s.includes(k),'principle '+k));
+ A.ok(!s.includes('OWN DRAFT')&&!s.includes('EXISTING TAGS'));
+ A.ok(sysOf({style:'compare'}).includes('Style: TWO CHARACTERS'),'compare style');
+ A.ok(!sysOf({incident:'Asli kissa'}).includes('change names only if asked'),'real names are always changed');
+ s=sysOf({draft:'मेरा ड्राफ्ट '+'x'.repeat(9000)});
+ A.ok(s.includes('OWN DRAFT')&&s.includes('मेरा ड्राफ्ट')&&!s.includes('x'.repeat(6001)),'draft used, capped');
+ s=sysOf({knownTags:Array.from({length:60},(_,i)=>'tag'+i+'.')});
+ A.ok(s.includes('EXISTING TAGS')&&s.includes('tag39.')&&!s.includes('tag40.'),'max 40 tags');
+ console.log('story meeting-2 tests OK');
+}
