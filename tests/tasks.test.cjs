@@ -82,6 +82,18 @@ test('tkMine: only my pending tasks, routine first, then most urgent deadline', 
   A.deepEqual(c.tkMine(all, 'Luv', '2026-12-19').map(t => t.id), ['3', '2', '1', '6']);
 });
 
+test('tkSheetSync: shows server error instead of failing silently; success shows counts', async () => {
+  let shown = '', body, loads = 0;
+  Object.assign(c, { AUDIT_URL: 'https://x/exec', _idt: async () => 'TOK', toast: m => { shown = m; }, alert: m => { shown = m; },
+    tkLoad: async () => { loads++; },
+    fetch: async (u, o) => { body = JSON.parse(o.body); return { json: async () => ({ ok: false, error: 'Sirf admin sync kar sakte hain' }) }; } });
+  await c.tkSheetSync();
+  A.equal(body.type, 'kra_sync'); A.equal(body.idt, 'TOK'); A.ok(shown.includes('Sirf admin sync kar sakte hain'), shown); A.equal(loads, 0);
+  c.fetch = async () => ({ json: async () => ({ ok: true, data: { synced: 12, cancelled: 1 } }) });
+  await c.tkSheetSync();
+  A.ok(shown.includes('12') && shown.includes('1 band'), shown); A.equal(loads, 1);
+});
+
 (async () => {
   let fail = 0;
   for (const [n, f] of tests) { try { await f(); console.log('✓', n); } catch (e) { fail++; console.log('✗', n, '\n ', e.message); } }

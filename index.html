@@ -2861,7 +2861,16 @@ async function tkDelete(id){ if(!confirm('Ye kaam hata dein?')) return;
 function tkWa(name){ const d=today(), list=tk.all.filter(t=>t.owner===name&&tkIsPending(t,d));
   window.open('https://wa.me/'+_waNum(TEAM_PHONES[name]||'')+'?text='+encodeURIComponent(tkPersonText(name,list,d)),'_blank'); }
 // KRA/KPI routine ka asli source = Smart Call Log Google Sheet ka "kra_tasks" tab (Code.gs syncKraTasks, har ghante bhi)
-function tkSheetSync(){ _postServer('kra_sync',{}); toast('Sheet sync shuru — 15 sec me list refresh hogi'); setTimeout(tkLoad,15000); }
+// jawab padhte hain (no-cors nahi) — warna server ki galti chup-chaap kho jaati thi
+async function tkSheetSync(){
+  if(tk.busy) return; tk.busy=true; toast('Sheet sync ho raha…');
+  try{
+    const r=await fetch(AUDIT_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({type:'kra_sync',record:{},idt:await _idt()})});
+    const j=await r.json(); if(!j.ok) throw new Error(j.error||'Sync fail');
+    tk.busy=false; toast('✓ Sheet sync — '+j.data.synced+' chalu, '+j.data.cancelled+' band'); await tkLoad();
+  }catch(e){ alert('Sheet sync nahi hua: '+((e&&e.message)||e)); }
+  tk.busy=false;
+}
 // Huddle form ke andar: aaj ke system tasks (Done + proof yahin se)
 function hudTasksHTML(){
   if(!tk.loaded) return tk.err?`<div class="tiny" style="margin-top:12px;color:#b91c1c">${esc(tk.err)}</div>`:'';
