@@ -3667,17 +3667,22 @@ const STORY_AUD = [['customer','👤 Customer'],['agent','🤝 Agent/Partner'],[
 const STORY_LEN = [['30s','30 sec'],['1m','1 min'],['3m','3 min'],['5m','5 min'],['10m','10 min']];
 const STORY_STYLE = [['emotional','❤️ Emotional'],['logical','🧠 Logical'],['inspirational','🌟 Inspirational'],['compare','👥 Do logon ki tulna']];
 const STORY_ST = { draft:['✏️ Draft','#475569','#eef2f7'], review:['🕒 Review me','#b45309','#fef3c7'], approved:['✅ Approved — video baaki','#047857','#d1fae5'], video:['🎬 Video ready','#4338ca','#eef0ff'] };
-const story = { tab:'make', list:[], loaded:false, err:'', form:{ audience:'customer', length:'3m', style:'emotional', situation:'', goal:'', incident:'', draft:'' }, res:null, editId:null, busy:false, genErr:'' };
+// CTA ka pehle se bhara sujhaav, audience ke hisaab se (team badal sakti hai)
+const STORY_CTA = { customer:'Aaj hi Akshardham ko call karke site visit book kijiye', agent:'Aaj hi Akshardham ko call karke saath kaam shuru kijiye',
+  colonizer:'Ek baar Akshardham ke saath baith kar baat kijiye', sarpanch:'Gaon ke parivaron ko Akshardham ki site dikhane laaiye',
+  team:'Aaj se hi ye aadat apnaiye', vendor:'Aaj hi Akshardham se sampark karke kaam ki baat kijiye' };
+const story = { tab:'make', list:[], loaded:false, err:'', form:{ audience:'customer', length:'3m', style:'emotional', purpose:'', situation:'', goal:STORY_CTA.customer, incident:'', draft:'' }, res:null, editId:null, busy:false, genErr:'' };
 const _stLab = (arr,k) => ((arr.find(x=>x[0]===k)||[,''])[1]);
 
 function _storyValidate(f){
   if(!String(f.situation||'').trim()) return 'Situation likho — kya atka hai.';
-  if(!String(f.goal||'').trim()) return 'Saamne wale se kya karwana hai, ye likho.';
+  if(!String(f.goal||'').trim()) return 'CTA likho — kahani ke ant mein kya karne ko kahein.';
   return '';
 }
 function _storyPayload(f, favs, tags){
   const p = { audience:f.audience, situation:String(f.situation||'').trim(), goal:String(f.goal||'').trim(), length:f.length, style:f.style };
   const inc = String(f.incident||'').trim(); if(inc) p.incident = inc;
+  const pur = String(f.purpose||'').trim(); if(pur) p.purpose = pur;
   const dr = String(f.draft||'').trim(); if(dr) p.draft = dr;
   if((tags||[]).length) p.knownTags = tags.slice(0,40);
   p.favorites = (favs||[]).slice(0,3).map(x=>({ title:String(x.title||'').slice(0,120), text:String(x.text||'').slice(0,1200) }));
@@ -3688,10 +3693,12 @@ function _storyErr(e){
   return (e && e.message) || String(e||'Kuch gadbad hui');
 }
 function _storyForm(){   // DOM se form padho (chip dabane pe likha hua na mite)
-  ['situation','goal','incident','draft'].forEach(k=>{ const el=document.getElementById('st_'+k); if(el && 'value' in el) story.form[k]=el.value; });
+  ['purpose','situation','goal','incident','draft'].forEach(k=>{ const el=document.getElementById('st_'+k); if(el && 'value' in el) story.form[k]=el.value; });
   return Object.assign({}, story.form);
 }
-function _stPick(k, v){ _storyForm(); story.form[k]=v; render(); }
+function _stPick(k, v){ _storyForm();
+  if(k==='audience' && (!story.form.goal || story.form.goal===STORY_CTA[story.form.audience])) story.form.goal = STORY_CTA[v] || '';   // CTA khud badla na ho to naye audience ka sujhaav
+  story.form[k]=v; render(); }
 
 async function _storyGenerate(f){
   if(story.busy) return;
@@ -3750,7 +3757,7 @@ async function _storySave(status){
   const f = r.form || {};
   const id = story.editId || uid();
   const doc = { title: title.trim(), text, diagnosis: r.diagnosis||{}, summary: r.summary||'', tags: r.tags||[],
-    audience: f.audience||'', situation: f.situation||'', goal: f.goal||'', length: f.length||'', style: f.style||'', incident: f.incident||'',
+    audience: f.audience||'', purpose: f.purpose||'', situation: f.situation||'', goal: f.goal||'', length: f.length||'', style: f.style||'', incident: f.incident||'',
     status, ts: Date.now() };
   if(!story.editId){ Object.assign(doc, { createdBy:(user&&user.email)||'', createdByName: hudMyName()||'', createdAt: Date.now(), fav:false }); }
   story.saving = true;
@@ -3758,7 +3765,7 @@ async function _storySave(status){
     await db.collection('stories').doc(id).set(doc, { merge:true });
     _storyMirror(Object.assign({ id }, (story.list.find(x=>x.id===id)||{}), doc));
     toast(status==='review' ? 'Review ke liye bhej di ✓' : 'Draft save ho gaya ✓');
-    story.res = null; story.editId = null; story.form.situation = story.form.goal = story.form.incident = story.form.draft = '';
+    story.res = null; story.editId = null; story.form.purpose = story.form.situation = story.form.incident = story.form.draft = ''; story.form.goal = STORY_CTA[story.form.audience] || '';
     story.tab = 'list'; await storiesLoad(); render();
   }catch(e){ alert(_storyErr(e)); }
   story.saving = false;
@@ -3787,8 +3794,9 @@ function storiesHTML(){
   if(story.tab==='make'){
     body = `<div class="card" style="padding:14px">
         <label>Kiske liye kahani?</label>${chips('audience', STORY_AUD, '30%')}
-        <div class="field"><label>Situation — kya atka hai?</label><textarea id="st_situation" rows="3" oninput="story.form.situation=this.value" placeholder="Jaise: log site dekhne nahi aa rahe · customer daam pe confuse hai">${esc(f.situation)}</textarea></div>
-        <div class="field"><label>Saamne wale se kya karwana hai?</label><input id="st_goal" value="${esc(f.goal)}" oninput="story.form.goal=this.value" placeholder="Jaise: site visit pe aaye · humse jude"></div>
+        <div class="field"><label>1. Kahani ka purpose (ek line)</label><input id="st_purpose" value="${esc(f.purpose)}" oninput="story.form.purpose=this.value" placeholder="Jaise: taalne ki aadat chhudana · bharosa jagana"></div>
+        <div class="field"><label>2. Situation — kya atka hai?</label><textarea id="st_situation" rows="3" oninput="story.form.situation=this.value" placeholder="Jaise: log site dekhne nahi aa rahe · customer daam pe confuse hai">${esc(f.situation)}</textarea></div>
+        <div class="field"><label>3. CTA — kahani ke ant mein kya karne ko kahein?</label><input id="st_goal" value="${esc(f.goal)}" oninput="story.form.goal=this.value" placeholder="Jaise: site visit pe aaye · humse jude"></div>
         <label>Kitni lambi?</label>${chips('length', STORY_LEN)}
         <label>Style</label>${chips('style', STORY_STYLE, '30%')}
         <details ${f.incident?'open':''}><summary class="tiny" style="font-weight:800;color:var(--brand);cursor:pointer;margin-bottom:8px">＋ Sachchi ghatna (optional)</summary>
@@ -3845,7 +3853,7 @@ function _storyVideoFormat(s){ return ['30s','1m'].includes(s.length) ? 'Short' 
 function _storyVideoPrompt(s){
   return 'Is source ko ek kahani ki tarah shuru se ant tak, usi kram me sunao. Summary ya review mat banao, aur "is document me" jaisa mat bolo. ' +
     'Bhasha: saral, bolchal wali Hindi. Darshak: ' + (_stLab(STORY_AUD, s.audience)||'👤 Customer').replace(/^\S+\s/,'') + '. ' +
-    'Koi naya tathya, daam, tarikh ya vaada mat jodo. Drishya Rajasthan ke chhote shehar aur gaon jaise rakho. Ant me kahani ki seekh ek line me bolo.';
+    'Shuru ki uddeshya wali line, ant ki seekh aur aakhiri CTA line zaroor bolo. Koi naya tathya, daam, tarikh ya vaada mat jodo. Drishya Rajasthan ke chhote shehar aur gaon jaise rakho. Ant me kahani ki seekh ek line me bolo.';
 }
 function _storyVideoOk(u){ return /^https?:\/\/\S+$/i.test(String(u||'').trim()); }
 function _meEmail(){ return ((user&&user.email)||'').toLowerCase(); }
@@ -3855,7 +3863,7 @@ function openStory(id){
   const team = Object.entries(NAME_BY_EMAIL);
   modal(`<h2 style="margin-bottom:4px">${s.fav?'⭐ ':''}${esc(s.title||'Kahani')}</h2>
     <div class="msub">${_stPill(s)} · ${esc(_stLab(STORY_AUD,s.audience))} · ${esc(_stLab(STORY_LEN,s.length))} · ${esc(s.createdByName||(s.createdBy||'').split('@')[0])}</div>
-    ${s.situation?`<div class="tiny" style="margin-bottom:8px"><b>Situation:</b> ${esc(s.situation)}<br><b>Karwana hai:</b> ${esc(s.goal||'')}</div>`:''}
+    ${s.situation?`<div class="tiny" style="margin-bottom:8px">${s.purpose?`<b>Purpose:</b> ${esc(s.purpose)}<br>`:''}<b>Situation:</b> ${esc(s.situation)}<br><b>CTA:</b> ${esc(s.goal||'')}</div>`:''}
     ${(d.current||d.barrier)?`<details style="margin-bottom:8px"><summary class="tiny" style="font-weight:800;color:#5b21b6;cursor:pointer">🧭 ASOS diagnosis</summary><div class="tiny" style="line-height:1.7;margin-top:4px">🧠 ${esc(d.current||'')}<br>🎯 ${esc(d.desired||'')}<br>🚧 ${esc(d.barrier||'')}<br>📚 ${esc(d.strategy||'')}</div></details>`:''}
     ${can('edit')
       ? `<div class="field"><label>Title</label><input id="so_title" value="${esc(s.title||'')}"></div><div class="field"><label>Kahani</label><textarea id="so_text" rows="12" style="width:100%;line-height:1.6">${esc(s.text||'')}</textarea></div>`

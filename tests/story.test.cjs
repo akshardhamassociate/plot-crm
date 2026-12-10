@@ -15,7 +15,7 @@ function ctx(extra) {
     _aiCall: async () => { throw new Error('no ai in test'); }, _postServer: () => {}, modal: () => {}, route: { view: 'stories' }, fmtDate: d => d, uid: () => 'u1', IC: { wa: '' }
   }, extra || {});
   c.__els = els;
-  vm.createContext(c); vm.runInContext(src + ';this.story=story;', c); return c;
+  vm.createContext(c); vm.runInContext(src + ';this.story=story;this.STORY_CTA=STORY_CTA;', c); return c;
 }
 const tests = [];
 const test = (n, f) => tests.push([n, f]);
@@ -31,7 +31,7 @@ test('_storyPayload: maps form, max 3 favourites sliced 1200, drops empty incide
 test('_storyValidate: situation and goal required', () => {
   const c = ctx();
   A.equal(c._storyValidate({ situation: '', goal: 'x' }), 'Situation likho — kya atka hai.');
-  A.equal(c._storyValidate({ situation: 'x', goal: ' ' }), 'Saamne wale se kya karwana hai, ye likho.');
+  A.equal(c._storyValidate({ situation: 'x', goal: ' ' }), 'CTA likho — kahani ke ant mein kya karne ko kahein.');
   A.equal(c._storyValidate({ situation: 'x', goal: 'y' }), '');
 });
 test('_storyErr: missing Firestore rule → clear message', () => {
@@ -42,7 +42,7 @@ test('_storyErr: missing Firestore rule → clear message', () => {
 test('_storyGenerate: empty goal → no AI call, inline error', async () => {
   let calls = 0; const c = ctx({ _aiCall: async () => { calls++; return {}; } });
   await c._storyGenerate({ audience: 'customer', situation: 'kuch', goal: '', length: '3m', style: 'emotional' });
-  A.equal(calls, 0); A.equal(c.story.genErr, 'Saamne wale se kya karwana hai, ye likho.');
+  A.equal(calls, 0); A.equal(c.story.genErr, 'CTA likho — kahani ke ant mein kya karne ko kahein.');
 });
 
 /* Task 3 */
@@ -203,6 +203,25 @@ test('library shows tag filter chips from ready videos only', () => {
   const c = ctx(); c.story.tab = 'lib'; c.story.loaded = true;
   c.story.list = [{ id: 'a', status: 'video', title: 'A', tags: ['daam'] }, { id: 'b', status: 'draft', title: 'B', tags: ['chhupa'] }];
   const h = c.storiesHTML(); A.ok(h.includes('data-t="daam"')); A.ok(!h.includes('chhupa'));
+});
+
+/* Meeting 3 */
+test('template: purpose goes to AI; CTA starts with the audience default and follows audience changes until edited', () => {
+  const c = ctx();
+  A.equal(c.story.form.goal, c.STORY_CTA.customer);
+  c.__els.st_goal = { value: c.STORY_CTA.customer }; c._stPick('audience', 'agent'); A.equal(c.story.form.goal, c.STORY_CTA.agent);
+  c.__els.st_goal.value = 'Mera apna CTA'; c._stPick('audience', 'vendor'); A.equal(c.story.form.goal, 'Mera apna CTA');
+  A.equal(c._storyPayload({ audience: 'team', purpose: ' Taalna chhudana ', situation: 's', goal: 'g', length: '1m', style: 'compare' }, []).purpose, 'Taalna chhudana');
+  A.ok(!('purpose' in c._storyPayload({ audience: 'team', purpose: ' ', situation: 's', goal: 'g' }, [])));
+  ['customer', 'agent', 'colonizer', 'sarpanch', 'team', 'vendor'].forEach(k => A.ok(c.STORY_CTA[k], 'default CTA for ' + k));
+});
+test('make form shows the 3-line template in order: purpose, situation, CTA', () => {
+  const c = ctx(); c.story.tab = 'make'; const h = c.storiesHTML();
+  const a = h.indexOf('id="st_purpose"'), b = h.indexOf('id="st_situation"'), d = h.indexOf('id="st_goal"');
+  A.ok(a > 0 && a < b && b < d, 'order'); A.ok(h.includes('story.form.purpose=this.value'));
+});
+test('video prompt asks NotebookLM to keep the purpose line, moral and CTA', () => {
+  const p = ctx()._storyVideoPrompt({ audience: 'customer' }); A.ok(p.includes('uddeshya') && p.includes('seekh') && p.includes('CTA'));
 });
 
 (async () => {

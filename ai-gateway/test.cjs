@@ -117,7 +117,7 @@ console.log('gateway tests OK');
  g.post({action:'story_create',idt:'t',user:'K',payload:Object.assign({},base,{style:'weird'})});
  A.ok(g.calls.at(-1).body.systemInstruction.parts[0].text.includes('EMOTIONAL'),'unknown style → emotional');
  A.equal(g.post({action:'story_create',idt:'t',user:'K',payload:Object.assign({},base,{situation:' '})}).error,'Situation likho — kya atka hai.');
- A.equal(g.post({action:'story_create',idt:'t',user:'K',payload:Object.assign({},base,{goal:''})}).error,'Saamne wale se kya karwana hai, ye likho.');
+ A.equal(g.post({action:'story_create',idt:'t',user:'K',payload:Object.assign({},base,{goal:''})}).error,'CTA likho — kahani ke ant mein kya karne ko kahein.');
  console.log('story tests OK');
 }
 // ── Story Maker ext: full ASOS lists, desired line, refine ──
@@ -182,7 +182,31 @@ console.log('gateway tests OK');
  const src25=fs.readFileSync(require('path').join(__dirname,'Code.gs'),'utf8'), c={}; vm.createContext(c);
  vm.runInContext(src25.slice(src25.indexOf('const STORY_SYSTEM'),src25.indexOf('function actStoryCreate_'))+';this.S=STORY_SYSTEM;',c);
  const nums=[...c.S.matchAll(/^(\d+)\. /gm)].map(m=>+m[1]);
- A.equal(nums.join(),Array.from({length:25},(_,i)=>i+1).join(),'1..25 in order');
+ A.equal(nums.join(),Array.from({length:33},(_,i)=>i+1).join(),'1..33 in order');
  ['ENDING FIRST','OPPOSITE START','BUT / THEREFORE','STAKES','NO LUCKY RESCUE','SAME WORRY','SELF-CHECK','UNDER 150 WORDS'].forEach(k=>A.ok(c.S.includes(k),k));
  console.log('25 principles tests OK');
+}
+
+// ── Meeting 3 (26-34): naam list, uddeshya/seekh, CTA, mind blender, SPIN, Change Formula, purpose ──
+{
+ const idtOk=(i,url)=>url.includes('identitytoolkit')?[200,{users:[{email:'k@x.com'}]}]:null;
+ const S={title:'T',diagnosis:{},story:'कहानी',summary:'x',tags:[]};
+ const base={audience:'customer',situation:'s',goal:'Aaj hi Akshardham ko call karke site visit book kijiye',length:'3m',style:'emotional'};
+ const g=make({...P,DAILY_LIMIT_PER_USER:'50'},(i,url)=>idtOk(i,url)||[200,gem(JSON.stringify(S))]);
+ const sysOf=p=>{ g.post({action:'story_create',idt:'t',user:'K',payload:Object.assign({},base,p)}); return g.calls.at(-1).body.systemInstruction.parts[0].text; };
+ let s=sysOf({purpose:'Taalne ki aadat chhudana'});
+ ['MIND BLENDER','SPIN Story','Change Formula Story','उद्देश्य:','सीख:','next generation','CTA ALWAYS'].forEach(k=>A.ok(s.includes(k),'has '+k));
+ A.ok(s.includes('Purpose of this story: Taalne ki aadat chhudana'),'purpose line');
+ A.ok(s.includes('CTA (the very last line'),'cta line'); A.ok(s.includes('Aaj hi Akshardham ko call karke site visit book kijiye'));
+ A.ok(sysOf({}).includes('Purpose: not given'),'purpose optional');
+ const src=fs.readFileSync(require('path').join(__dirname,'Code.gs'),'utf8'), c={}; vm.createContext(c);
+ vm.runInContext(src.slice(src.indexOf('const STORY_NAMES'),src.indexOf('const STORY_SYSTEM'))+';this.N=STORY_NAMES;this.pick=pickNames_;',c);
+ A.ok(c.N.men.length+c.N.women.length>=100,'100+ adult names'); A.ok(c.N.kids.length>=15,'kids names');
+ const all=[...c.N.men,...c.N.women,...c.N.kids];
+ ['रमेश','मोहन','सुरेश','राजेश','महेश','दिनेश','सुनील','राम','श्याम','गीता','सीता'].forEach(n=>A.ok(!all.includes(n),'no common name '+n));
+ A.equal(new Set(all).size,all.length,'no duplicate names');
+ const p=c.pick(); A.equal(p.men.length,3); A.equal(p.women.length,2); A.equal(p.kids.length,2);
+ const m=/NAMES for this story — use only these: men (.+); women (.+); children (.+)\./.exec(s); A.ok(m,'names line');
+ m[1].split(', ').forEach(n=>A.ok(c.N.men.includes(n),'man '+n)); m[3].split(', ').forEach(n=>A.ok(c.N.kids.includes(n),'kid '+n));
+ console.log('meeting-3 story tests OK');
 }

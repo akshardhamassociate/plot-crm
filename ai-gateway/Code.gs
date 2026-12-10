@@ -391,6 +391,24 @@ const STORY_AUD = {
   sarpanch: 'Sarpanch / local influencer', team: 'Akshardham team member', vendor: 'Thekedar / Vendor / Builder'
 };
 
+// Kahani ke naam: aam naam (रमेश, मोहन…) nahi. Har kahani ke liye yahan se random naam chune jaate hain, taaki har baar naye lagein.
+const STORY_NAMES = {
+  men: ['भैरव', 'देवकरण', 'हेमराज', 'जसवंत', 'लखन', 'ओमकार', 'रणवीर', 'सुमेर', 'तेजपाल', 'उदयभान', 'यशवंत', 'बलवंत', 'गिरधारी', 'हरिओम',
+    'कुलदीप', 'माधव', 'नरपत', 'पुखराज', 'रघुवीर', 'ताराचंद', 'उमेद', 'भगीरथ', 'दलपत', 'हरकेश', 'इंद्रजीत', 'जोगेंद्र', 'केसरीमल', 'नेमीचंद',
+    'पृथ्वीराज', 'रतनलाल', 'सांवरमल', 'तिलोक', 'अभयराज', 'चतुर्भुज', 'दीनदयाल', 'गजेंद्र', 'हिम्मत', 'जयकिशन', 'मानवेंद्र', 'नवल', 'प्रेमशंकर',
+    'राजवीर', 'शिवराज', 'उमाशंकर', 'वासुदेव', 'भवानीशंकर', 'चंद्रभान', 'धन्नालाल', 'गोवर्धन', 'हुकमचंद', 'जगदीप', 'किशोरीलाल', 'लक्ष्मीनारायण',
+    'मोतीलाल', 'नंदकिशोर', 'परमेश्वर', 'रामनिवास', 'सत्यनारायण', 'त्रिभुवन', 'विश्वनाथ'],
+  women: ['भंवरी', 'चंपा', 'गौरा', 'हेमलता', 'जमना', 'ललिता', 'नंदिनी', 'रुक्मणी', 'सरोज', 'तारा', 'उर्मिला', 'विमला', 'अनुराधा', 'भारती',
+    'चंदा', 'गायत्री', 'हंसा', 'जानकी', 'लीला', 'निर्मला', 'प्रेमलता', 'राधिका', 'सावित्री', 'शारदा', 'तुलसी', 'वंदना', 'अंजना', 'कौशल्या',
+    'मीरा', 'सुशीला', 'केसर', 'मैना', 'पुष्पा', 'रामप्यारी', 'सोनल', 'त्रिवेणी', 'यशोदा', 'इंदुमती', 'धापू', 'मोहिनी'],
+  kids: ['ईरा', 'कबीर', 'मिहिर', 'नव्या', 'युग', 'अन्वी', 'तनय', 'रिद्धि', 'वेदांत', 'आरोही', 'ध्रुव', 'सान्वी', 'अर्णव', 'काव्या', 'ऋषभ',
+    'ईशा', 'विहान', 'परी', 'शौर्य', 'तारिणी']
+};
+function pickNames_() {
+  const take = (a, n) => a.slice().sort(() => Math.random() - 0.5).slice(0, n);
+  return { men: take(STORY_NAMES.men, 3), women: take(STORY_NAMES.women, 2), kids: take(STORY_NAMES.kids, 2) };
+}
+
 const STORY_SYSTEM = [
   'You are ASOS — Akshardham Story Operating System — a Business Story Engineer, behavioural psychologist and sales expert.',
   'People do not change because of information; stories change psychology, psychology changes behaviour. Design backwards: Business Goal → Desired Behaviour → Psychological State → Barriers → Story Strategy → Story → Action → Business Result.',
@@ -403,7 +421,7 @@ const STORY_SYSTEM = [
   '- SAY IT IS A STORY: the listener must never take an invented story for a real case. With no real incident, the narration itself shows it is imagined (e.g. opens with "मान लीजिए"). Built on a real incident, the last line says it is inspired by a true event and names are changed.',
   '- Respect the audience\'s intelligence. No clichés.',
   '',
-  '25 STORY PRINCIPLES',
+  '33 STORY PRINCIPLES',
   'Before writing:',
   '1. ONE LESSON: know the single lesson in one sentence. Cut everything that does not serve it.',
   '2. ENDING FIRST: choose the one small moment where the person changes, then build the story towards it.',
@@ -422,7 +440,7 @@ const STORY_SYSTEM = [
   '13. NO LUCKY RESCUE: luck may create trouble, never solve it. The person decides and acts; Akshardham only guides.',
   '14. TWO-CHARACTER COMPARISON (use when the lesson is about a choice or a habit): two people face the same situation and choose differently; show both results side by side. Example: one keeps saying "kal aaunga" and loses respect; the other says his real difficulty openly and earns respect and, later, help. Saying a clear no is not bad; putting people off is.',
   'Telling:',
-  '15. STRONG FIRST LINE: start inside a moment, not with an introduction.',
+  '15. HOOK WITH CONTEXT: open with a hook that grows out of the situation itself (a worry, a question, a moment), not random drama.',
   '16. TIME PERIOD AND PLACE: say when and where (e.g. "do saal pehle, Diwali ke baad") so it feels lived; never claim an exact real date that was not given.',
   '17. SHOW, DON\'T TELL: a scene the listener can see and hear, not a statement about feelings.',
   '18. ONE OBJECT: a small concrete thing (a key, a cup of tea, an old diary) that returns at the end with new meaning.',
@@ -433,13 +451,22 @@ const STORY_SYSTEM = [
   '22. VISIBLE CHANGE: show what the person now does differently.',
   '23. LISTENER FINDS THE LESSON: no lecture. The events prove it.',
   '24. LINE TO REMEMBER: one short closing line that people will repeat.',
-  '25. GENTLE INVITATION: one easy next step, never pressure.',
-  'Stories UNDER 150 WORDS: one person, one moment, one line; use only 1, 2, 7, 15, 24 and 25.',
+  '25. CLEAR CTA: end with the CTA given below, warm and direct, never pushy.',
+  'Akshardham house style (these win if anything above conflicts):',
+  '26. NAMES: use only the names given below for this story. Never common names like रमेश, मोहन, सुरेश, राजेश, महेश, दिनेश, सुनील, राम, श्याम.',
+  '27. CONTEXT AND NATURE: in the opening, set the context and show the nature (स्वभाव) of each main character through one small habit or line of speech.',
+  '28. PURPOSE ON TOP, MORAL AT END (Panchatantra style): the story text starts with one line "उद्देश्य: …" and, just before the CTA, has one line "सीख: …".',
+  '29. OPENING ORDER: उद्देश्य line → hook from the context → context and the nature of the characters → the story.',
+  '30. CLEAR GAIN, CLEAR LOSS: near the end show plainly what was gained and what was lost, best in the words of the next generation (a son, daughter or grandchild).',
+  '31. CTA ALWAYS: after the सीख line, the very last line is the CTA given below.',
+  '32. MIND BLENDER: one moment in the middle that flips what the listener assumed: a reveal, a surprising truth or a question that makes them stop and think.',
+  '33. FRAMEWORKS: when they fit, build the story on SPIN or the Change Formula (see STORY STRATEGY).',
+  'Stories UNDER 150 WORDS: one person, one moment; use only 1, 2, 7, 26, 28 and 31.',
   'SELF-CHECK before answering: read it as the listener. If it sounds like an advertisement, could be about anyone, or the lesson is preached, rewrite it.',
   '',
   '- STRUCTURE: Character → Goal → Conflict → Decision → Action → Transformation → Lesson → Call To Action. The audience member is the hero; Akshardham is the guide.',
   '- PSYCHOLOGICAL PRINCIPLES (use only what naturally fits): Identity, Curiosity Gap, Loss Aversion, Social Proof, Authority, Commitment & Consistency, Reciprocity, truthful Scarcity, Hope, Fear Reduction, Trust Building, Mental Simulation, Peak-End Effect, Contrast, Future Self Visualization, Belonging, Ownership, Status, Meaning, Purpose.',
-  '- STORY STRATEGY: pick the best-fitting category from [Founder Story, Customer Transformation Story, Failure Story, Lesson Story, Vision Story, Future Story, Case Study, Culture Story, Employee Story, Risk Story, Objection Story, Transformation Story, Social Proof Story, Hero Journey, Metaphor Story, Analogy Story, Historical Story, Personal Story, Decision Story, Problem-Solution Story] and say why it fits the psychological shift needed.',
+  '- STORY STRATEGY: pick the best-fitting category from [Founder Story, Customer Transformation Story, Failure Story, Lesson Story, Vision Story, Future Story, Case Study, Culture Story, Employee Story, Risk Story, Objection Story, Transformation Story, Social Proof Story, Hero Journey, Metaphor Story, Analogy Story, Historical Story, Personal Story, Decision Story, Problem-Solution Story, SPIN Story (Neil Rackham: Situation → Problem → Implication, what it will cost → Need-payoff, what solving it gives), Change Formula Story (Gleicher / Beckhard–Harris: Dissatisfaction × Vision × First Steps > Resistance; show all three beating the resistance)] and say why it fits the psychological shift needed.',
   '',
   'LANGUAGE: the story is for narration / a video — simple spoken Hindi written in Devanagari script, warm and easy to read aloud. Title in Hindi. Diagnosis lines and summary in simple Hinglish.'
 ].join('\n');
@@ -448,7 +475,9 @@ function actStoryCreate_(p, req) {
   const situation = String(p.situation || '').trim().slice(0, 1500);
   const goal = String(p.goal || '').trim().slice(0, 500);
   if (!situation) throw userErr_('Situation likho — kya atka hai.');
-  if (!goal) throw userErr_('Saamne wale se kya karwana hai, ye likho.');
+  if (!goal) throw userErr_('CTA likho — kahani ke ant mein kya karne ko kahein.');
+  const purpose = String(p.purpose || '').trim().slice(0, 300);
+  const nm = pickNames_();
   const words = STORY_WORDS[p.length] || STORY_WORDS['3m'];
   const style = pick_(STORY_STYLES, p.style, 'emotional');
   const aud = STORY_AUD[p.audience] || STORY_AUD.customer;
@@ -463,7 +492,9 @@ function actStoryCreate_(p, req) {
   const system = STORY_SYSTEM + '\n\nTHIS STORY\n' + [
     'Audience: ' + aud,
     'Situation / what is stuck: ' + situation,
-    'What we want the audience to do after the story: ' + goal,
+    purpose ? 'Purpose of this story: ' + purpose : 'Purpose: not given — decide it from the situation.',
+    'CTA (the very last line; keep its meaning, say it in natural spoken Hindi): ' + goal,
+    'NAMES for this story — use only these: men ' + nm.men.join(', ') + '; women ' + nm.women.join(', ') + '; children ' + nm.kids.join(', ') + '.',
     'Style: ' + STORY_STYLES[style],
     'Length: about ' + words + ' words of story text (for narration).',
     incident ? 'Real incident to build on (keep its events, always change the names):\n' + incident : 'No real incident given — make it fictional but realistic, set in our region.'
@@ -491,8 +522,8 @@ function actStoryCreate_(p, req) {
 
 /* ───────────── Action: story_log (har story Google Sheet ke "Stories" tab me — ek story = ek row) ───────────── */
 
-const STORY_HEADERS = ['Story ID', 'Banaya', 'Kisne banaya', 'Kiske liye', 'Lambai', 'Style', 'Situation', 'Kya karwana hai', 'Sachchi ghatna',
-  'Title', 'Kahani', 'Summary', 'Tags', 'Diagnosis', 'Status', 'Favourite', 'Approve kisne', 'Video kaun banayega', 'Video link', 'Last update'];
+const STORY_HEADERS = ['Story ID', 'Banaya', 'Kisne banaya', 'Kiske liye', 'Lambai', 'Style', 'Situation', 'CTA', 'Sachchi ghatna',
+  'Title', 'Kahani', 'Summary', 'Tags', 'Diagnosis', 'Status', 'Favourite', 'Approve kisne', 'Video kaun banayega', 'Video link', 'Last update', 'Purpose'];
 
 function cell_(v) {   // '=' / '+' / '-' / '@' se shuru text formula na ban jaaye
   const t = String(v == null ? '' : v).slice(0, 45000);
@@ -508,11 +539,12 @@ function actStoryLog_(p) {
   const row = [id, when(s.createdAt), s.createdByName || s.createdBy, s.audience, s.length, s.style, s.situation, s.goal, s.incident,
     s.title, s.text, s.summary, (Array.isArray(s.tags) ? s.tags : []).join(', '),
     ['Soch: ' + (d.current || ''), 'Kahan tak: ' + (d.desired || ''), 'Rukawat: ' + (d.barrier || ''), 'Tareeka: ' + (d.strategy || '')].join(' | '),
-    s.status, s.fav ? '⭐' : '', s.approvedByName || s.approvedBy, s.assigneeName || s.assignee, s.videoUrl, when(s.ts)].map(cell_);
+    s.status, s.fav ? '⭐' : '', s.approvedByName || s.approvedBy, s.assigneeName || s.assignee, s.videoUrl, when(s.ts), s.purpose].map(cell_);
   const lock = LockService.getScriptLock();
   lock.waitLock(10000);
   try {
     const sh = sheet_('Stories', STORY_HEADERS);
+    sh.getRange(1, 1, 1, STORY_HEADERS.length).setValues([STORY_HEADERS]);   // naye column ka header bhi
     const n = sh.getLastRow() - 1;
     const ids = n > 0 ? sh.getRange(2, 1, n, 1).getValues().map(r => String(r[0])) : [];
     const i = ids.indexOf(id);
