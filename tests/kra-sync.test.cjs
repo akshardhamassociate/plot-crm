@@ -44,6 +44,34 @@ test('kraPlan_: existing sheet tasks missing from sheet (or set inactive) get ca
   A.deepEqual(JSON.parse(JSON.stringify(p.cancel)).sort(), ['kra_old', paused].sort());
 });
 
+test('kraPlan_: new docs (not yet in Firestore) are flagged isNew so sync stamps "since"', () => {
+  const old = c.kraDocId_('Rupesh Ji', '20 calls');
+  const p = c.kraPlan_([['Rupesh Ji', 'daily', '20 calls', '', ''], ['Luv', 'daily', 'Naya', '', '']], c.KRA_NAMES, [old]);
+  A.deepEqual(p.docs.map(d => d.isNew), [false, true]);
+});
+
+/* ── Kaam ka folder system (Drive) ── */
+const w0 = gs.indexOf('// ── WORK FOLDERS ──'), w1 = gs.indexOf('// ── /WORK FOLDERS ──');
+if (w0 < 0 || w1 < 0) throw new Error('WORK FOLDERS block markers not found in Code.gs');
+vm.runInContext(gs.slice(w0, w1), c);
+test('workPath_: Naam / YYYY-MM Mahina / date — sabke liye ek jaisa', () => {
+  A.deepEqual(JSON.parse(JSON.stringify(c.workPath_('Rupesh Ji', '2026-12-10'))), ['Rupesh Ji', '2026-12 Dec', '2026-12-10']);
+  A.deepEqual(JSON.parse(JSON.stringify(c.workPath_('Luv', '2027-01-05'))), ['Luv', '2027-01 Jan', '2027-01-05']);
+});
+test('workCheck_: known name, real date, proof file only from Cloudinary', () => {
+  A.equal(c.workCheck_({ name: 'Rupesh Ji', date: '2026-12-10', title: 'x' }), '');
+  A.match(c.workCheck_({ name: 'Koi Aur', date: '2026-12-10', title: 'x' }), /naam/i);
+  A.match(c.workCheck_({ name: 'Luv', date: '10-12-2026', title: 'x' }), /date/i);
+  A.match(c.workCheck_({ name: 'Luv', date: '2026-12-10', title: '' }), /kaam/i);
+  A.match(c.workCheck_({ name: 'Luv', date: '2026-12-10', title: 'x', url: 'https://evil.example/a.jpg' }), /file/i);
+  A.equal(c.workCheck_({ name: 'Luv', date: '2026-12-10', title: 'x', url: 'https://res.cloudinary.com/demo/image/upload/a.jpg' }), '');
+});
+test('workRow_: index sheet row order matches WORK_COLS', () => {
+  const r = c.workRow_({ name: 'Luv', date: '2026-12-10', type: 'routine', title: 'Calls', proof: '22 call' }, 'F', 'D', 'NOW');
+  A.equal(r.length, c.WORK_COLS.length);
+  A.deepEqual(JSON.parse(JSON.stringify(r)), ['2026-12-10', 'Luv', 'routine', 'Calls', '22 call', 'F', 'D', 'NOW']);
+});
+
 (async () => {
   let fail = 0;
   for (const [n, f] of tests) { try { await f(); console.log('✓', n); } catch (e) { fail++; console.log('✗', n, '\n ', e.message); } }

@@ -1318,13 +1318,23 @@ async function _agTool(name,a){
   if(name==='save_plan'||name==='save_report'){
     const inc=(a.tasks||[]).map(t=>typeof t==='string'?{t}:{t:(t&&t.t)||'',st:(name==='save_report'&&t&&t.st)||'',rm:(t&&t.rm)||''}).filter(t=>t.t);
     if(!inc.length) return {error:'koi task nahi mila'};
-    const m=await _agMergeTasks(inc);
-    const lines=m.tasks.map(t=>(t.st?'✓ ':'• ')+t.t+(t.st?' — '+t.st:'')).join('\n');
+    // Tasks se jodo: report me jo kaam list me hai uspe Done(proof)/Nahi hua(wajah); plan ki nayi lines = Self task
+    if(!tk.loaded) await tkLoad();
+    const d=today(), mine=tk.err?[]:tkDayList(tk.all,_ag.name,d);
+    const v=name==='save_report'?tkVoiceApply(mine,inc,d,_ag.name):{patches:[],left:inc,need:[]};
+    if(v.need.length) return {error:'Inke liye Done ka proof (kya kiya) ya Nahi hua ki wajah batao, phir dobara save karo: '+v.need.join(', ')};
+    const newT=name==='save_plan'&&!tk.err?tkSelfRows(inc.map(x=>x.t),mine):[];
+    const m=await _agMergeTasks(v.left);
+    const lines=v.patches.map(p=>(p.st==='done'?'✅ ':'✕ ')+p.title+' — '+p.rm)
+      .concat(name==='save_plan'?inc.map(x=>(newT.includes(x.t.trim())?'➕ ':'• ')+x.t):v.left.map(x=>(x.st?'✓ ':'• ')+x.t+(x.st?' — '+x.st:''))).join('\n');
     const ok=await _agConfirm((name==='save_plan'?'📋 Aaj ka plan save karun?':'🌙 Aaj ki report save karun?')
-      +` (${m.added} naye${m.updated?', '+m.updated+' update':''})\n`+lines+(a.feedback?'\nFeedback: '+a.feedback:'')+(a.score!=null?'\nScore: '+a.score+'/10':''));
+      +(v.patches.length?` (${v.patches.length} kaam update)`:'')+(newT.length?` (${newT.length} naye kaam)`:'')+'\n'+lines+(a.feedback?'\nFeedback: '+a.feedback:'')+(a.score!=null?'\nScore: '+a.score+'/10':''));
     if(!ok) return {cancelled:true,note:'User ne mana kiya — kuch save nahi hua'};
+    for(const p of v.patches){ await db.collection('tasks').doc(p.id).update(p.patch); if(p.st==='done') tkLogWork(mine.find(t=>t.id===p.id),p.rm,''); }
+    if(newT.length) await tkAdd(newT.map(title=>({title,type:'self',owner:_ag.name,start:d,due:d})));
     await _agSaveStandup(m, name==='save_report'?{feedback:a.feedback||'',agentScore:(a.score!=null?a.score:'')}:{});
-    return {ok:true,added:m.added,updated:m.updated,totalTasks:m.tasks.length}; }
+    if(v.patches.length||newT.length){ await tkLoad(); hudMirror(); }
+    return {ok:true,tasksUpdated:v.patches.length,newTasks:newT.length,added:m.added,updated:m.updated,totalTasks:m.tasks.length}; }
   if(name==='open'){ const w=a.what; const m=document.querySelector('.modal-bg');
     if(w==='lead'&&a.id){ if(m)m.remove(); _ag=null; go('detail',a.id); }
     else if(w==='funnel'){ if(m)m.remove(); _ag=null; openFunnel(); }
@@ -2714,6 +2724,40 @@ function tkReminders(all,names,d){
     .map(n=>{ const list=tkMine(all,n,d); return {name:n,list,late:list.filter(t=>t.type!=='routine'&&t.due&&_tkDiff(d,t.due)<0).length}; })
     .filter(x=>x.list.length);
 }
+// ── Hafte ka kaam (Score Board ka 70%) + chhoote din ──
+const _tkAddD=(d,n)=>{ const x=new Date(d+'T00:00:00Z'); x.setUTCDate(x.getUTCDate()+n); return x.toISOString().slice(0,10); };
+const _tkMonthEnd=m=>{ const x=new Date(m+'-01T00:00:00Z'); x.setUTCMonth(x.getUTCMonth()+1); x.setUTCDate(0); return x.toISOString().slice(0,10); };
+// tasks = ek bande ke; days = hafte ke Mon–Sat; d = aaj; isOff(date) = leave/holiday.
+// due = jinka waqt nikal gaya (ya jo Done ho gaye), done = Done hue, missed = due nikla par Done nahi. Aaj sirf Done gina jaata hai.
+// ponytail: cancelled routine ka purana record score se hat jaata hai (cancel ki date save nahi hoti)
+function tkWeekStats(tasks,days,d,isOff){
+  const w0=days[0], wEnd=_tkAddD(days[days.length-1],1), out={due:0,done:0,missed:[]};
+  const add=(ok,title,date)=>{ out.due++; if(ok) out.done++; else out.missed.push({title,date}); };
+  tasks.forEach(t=>{ if(t.status==='cancelled') return; const s=t.start||t.since||'';
+    if(t.type==='routine'){
+      if(t.freq==='daily') days.forEach(x=>{ if(x<s||x>d||isOff(x)) return; const ok=!!(t.done&&t.done[x]); if(x<d||ok) add(ok,t.title,x); });
+      else if(t.freq==='weekly'){ if(s>wEnd) return; if(t.done&&t.done[w0]) add(true,t.title,w0); else if(d>wEnd) add(false,t.title,w0); }
+      else [...new Set(days.concat(wEnd).map(x=>x.slice(0,7)))].forEach(m=>{ const x=t.done&&t.done[m], end=_tkMonthEnd(m);
+        if(x&&x.date>=w0&&x.date<=wEnd) add(true,t.title,m);
+        else if(!x&&end>=w0&&end<=wEnd&&end<d&&s<=end) add(false,t.title,m); });
+    } else if(t.status==='done'&&t.doneDate>=w0&&t.doneDate<=wEnd) add(true,t.title,t.doneDate);
+    else if(t.status!=='done'&&t.due&&t.due>=w0&&t.due<=wEnd&&t.due<d) add(false,t.title,t.due);
+  });
+  return out;
+}
+// hafte ka score /100 = 30% discipline (Att+Plan+Report, 18 me se) + 70% kaam Done %
+function boardTotal(wk,st){ return Math.round(30*wk/18+70*(st.due?st.done/st.due:0)); }
+// ── Saathi se bol ke Done / Nahi hua ──
+function tkMatch(list,txt){ const k=_tkNorm(txt); if(!k) return null;
+  return list.find(t=>_tkNorm(t.title)===k) || (k.length>3?list.find(t=>{ const n=_tkNorm(t.title); return n.length>3&&(n.includes(k)||k.includes(n)); }):null) || null; }
+const _tkSt=v=>{ v=String(v||'').toLowerCase().trim(); return /^(done|ho gaya|hua|complete)/.test(v)?'done':/^(partial|part|aadha)/.test(v)?'partial':/^(notdone|not done|nahi|no|pending)/.test(v)?'notdone':''; };
+function tkVoiceApply(list,inc,d,by){ const out={patches:[],left:[],need:[]};
+  inc.forEach(r=>{ const t=tkMatch(list,r.t), raw=_tkSt(r.st), st=raw==='partial'?'notdone':raw, rm=String(r.rm||'').trim();
+    if(!t){ out.left.push(r); return; }
+    if(!st) return;
+    if(!rm){ out.need.push(t.title); return; }
+    out.patches.push({id:t.id,title:t.title,st,rm,patch:st==='done'?tkDonePatch(t,d,rm,'',by):tkMissPatch(t,d,raw==='partial'?'Aadha hua: '+rm:rm,by)}); });
+  return out; }
 function tkDueLine(t,d){
   const n=_tkDiff(t.start||d,d); let s='ज़िम्मेदारी ली: '+(n>0?n+' दिन हुए':'आज');
   if(t.due){ const l=_tkDiff(d,t.due); s+=' · '+(l>0?l+' दिन बचे':l===0?'आज आख़िरी दिन':'⚠ '+(-l)+' दिन देर'); }
@@ -2763,7 +2807,7 @@ async function tkLoad(){
       const m={}; a.docs.concat(b.docs).forEach(x=>m[x.id]=x); docs=Object.values(m); }
     tk.all=docs.map(x=>({id:x.id,...x.data()})); tk.err=''; tk.loaded=true;
   }catch(e){ tk.err=_tkErr(e); }
-  if(route.view==='tasks'||route.view==='huddle') render();
+  if(route.view==='tasks'||route.view==='huddle'||route.view==='board') render();
 }
 function tkCard(t,d,showOwner){
   const em=((user&&user.email)||'').toLowerCase(), late=!!t.due&&t.type!=='routine'&&_tkDiff(d,t.due)<0;
@@ -2847,7 +2891,7 @@ async function tkAdd(rows){
     rows.forEach(r=>b.set(db.collection('tasks').doc(uid()),{title:r.title,type:r.type,owner:r.owner,ownerKey:r.owner.toLowerCase(),freq:r.freq||'',
       start:r.start||today(),due:r.due||'',status:'open',by:me,byKey:me.toLowerCase(),byEmail:em,ts:Date.now()}));
     await b.commit(); toast(rows.length+' kaam add ✓');
-    const m=document.querySelector('.modal-bg'); if(m) m.remove();
+    const f=document.getElementById('tk_title')||document.getElementById('tk_bulk'); if(f&&f.closest('.modal-bg')) f.closest('.modal-bg').remove();   // sirf apna form — Saathi chat khuli rahe
     tk.busy=false; await tkLoad();
   }catch(e){ tk.busy=false; alert(_tkErr(e)); }
 }
@@ -2882,11 +2926,13 @@ async function tkDoneSave(id){
   tk.busy=true;
   try{
     const u=hasFile?await uploadFile('tk_file'):'', url=/^https?:/.test(u||'')?u:'';
-    await db.collection('tasks').doc(id).update(tkDonePatch(t,today(),proof,url,_tkMe()));
+    await db.collection('tasks').doc(id).update(tkDonePatch(t,today(),proof,url,_tkMe())); tkLogWork(t,proof,url);
     toast('Done ✓'); const m=document.querySelector('.modal-bg'); if(m) m.remove();
     tk.busy=false; await tkLoad(); if(t.ownerKey===_tkMe().toLowerCase()) hudMirror();
   }catch(e){ tk.busy=false; alert(_tkErr(e)); }
 }
+// har Done → Drive (Naam / Mahina / Date) folder + "work_index" sheet (Code.gs saveWork_)
+function tkLogWork(t,proof,url){ if(t) _postServer('work',{name:t.owner,date:today(),type:t.type,title:t.title,proof:proof||'',url:url||''}); }
 async function tkDelete(id){ if(!confirm('Ye kaam hata dein?')) return;
   try{ await db.collection('tasks').doc(id).delete(); toast('Hata diya'); await tkLoad(); }catch(e){ alert(_tkErr(e)); } }
 // Ek screen: jiske kaam pending, uska ek-tap WhatsApp (madam/Kamana subah yahin se bhejein). ✓ = is device se aaj bheja
@@ -3074,7 +3120,8 @@ async function boardLoad(){
       db.collection('standups').where('date','in',days).get(),
       db.collection('attendance').where('date','in',days).get(),
       db.collection('awards').doc(days[0]).get(),
-      holLoad()
+      holLoad(),
+      tkLoad()
     ]);
     board.std=ss.docs.map(d=>d.data());
     board.att=as.docs.map(d=>d.data());
@@ -3166,24 +3213,33 @@ function boardSaveValueLever(){
 }
 const BOARD_PLAN_BY=11, BOARD_REPORT_BY=18;   // Att+Plan 11 baje tak, Report 6 baje tak
 // WhatsApp pe board (attendance + huddle ek saath) — image + text
+// Score Board ki ek-ek line: discipline (wk/18) + hafte ka kaam (tasks) → tot /100. Board + Share dono yahi.
+function _boardRows(){ const days=_weekDates(board.date), d=today();
+  return EXECS.map(n=>{ const key=n.toLowerCase(), wk=_weekScore(key), st=tkWeekStats(tk.all.filter(t=>t.ownerKey===key),days,d,x=>_isLeave(key,x));
+    return {n,lv:_isLeave(key,board.date),d:_dayScore(key,board.date),wk,st,tot:boardTotal(wk,st)}; }).sort((a,b)=>b.tot-a.tot||b.d.total-a.d.total); }
+const _kaamPct=st=>st.due?Math.round(st.done/st.due*100)+'%':'—';
+function boardMissed(name){ const r=_boardRows().find(x=>x.n===name); if(!r) return;
+  modal(`<h2>⏰ ${esc(name)} — chhoote kaam</h2><div class="msub">Is hafte: ${r.st.done}/${r.st.due} Done · ${r.st.missed.length} chhoote</div>
+    <div style="max-height:50vh;overflow:auto">${r.st.missed.map(m=>`<div style="padding:7px 0;border-bottom:1px solid var(--line)"><b>${esc(m.title)}</b> <span class="tiny">· ${esc(m.date.length===7?m.date:fmtDate(m.date))}</span></div>`).join('')||'<div class="empty">Koi nahi 👍</div>'}</div>
+    <button class="btn ghost" style="width:100%;margin-top:12px" onclick="this.closest('.modal-bg').remove()">Close</button>`); }
 function boardShareReport(){
   const days=_weekDates(board.date);
   const nowH=new Date(Date.now()+5.5*3600e3).getUTCHours();
   const isToday=board.date===today(), isPast=board.date<today();
   const due = isPast?{att:1,plan:1,report:1}:isToday?{att:nowH>=BOARD_PLAN_BY?1:0,plan:nowH>=BOARD_PLAN_BY?1:0,report:nowH>=BOARD_REPORT_BY?1:0}:{att:0,plan:0,report:0};
   const mk=(done,isDue)=>done?'✅':(isDue?'❌':'⏳');
-  const rows=EXECS.map(n=>{ const key=n.toLowerCase(); return {n,lv:_isLeave(key,board.date),d:_dayScore(key,board.date),wk:_weekScore(key)}; }).sort((a,b)=>b.wk-a.wk||b.d.total-a.d.total);
+  const rows=_boardRows();
   const dt=fmtDate(board.date);
-  const star=rows[0]&&rows[0].wk>0?rows[0]:null;
+  const star=rows[0]&&rows[0].tot>0?rows[0]:null;
   const bvl=board.award&&board.award.valueLever;
   const cell=r=>r.lv?'🌴 Leave        ':(mk(r.d.att,due.att)+mk(r.d.plan,due.plan)+mk(r.d.report,due.report)+'  '+r.d.total+'/3');
   const crows=[{t:'Naam            Att Plan Rep   Aaj  Week',b:true,c:'#4f46e5'}];
-  rows.forEach((r,i)=>crows.push({t:(i+1)+'. '+r.n+'  '+cell(r)+'  '+r.wk+'/18'}));
-  if(star) crows.push({t:'🏆 Star: '+star.n+' ('+star.wk+'/18)',b:true,c:'#b45309'});
+  rows.forEach((r,i)=>crows.push({t:(i+1)+'. '+r.n+'  '+cell(r)+'  kaam '+_kaamPct(r.st)+'  '+r.tot+'/100'}));
+  if(star) crows.push({t:'🏆 Star: '+star.n+' ('+star.tot+'/100)',b:true,c:'#b45309'});
   if(bvl) crows.push({t:'🌟 Value Lever: '+bvl,b:true,c:'#1e40af'});
-  const lines=rows.map((r,i)=>(i+1)+'. '+r.n+' — '+(r.lv?'🌴 Leave':mk(r.d.att,due.att)+mk(r.d.plan,due.plan)+mk(r.d.report,due.report)+'  ('+r.d.total+'/3')+(r.lv?'':')')+' · wk '+r.wk+'/18');
+  const lines=rows.map((r,i)=>(i+1)+'. '+r.n+' — '+(r.lv?'🌴 Leave':mk(r.d.att,due.att)+mk(r.d.plan,due.plan)+mk(r.d.report,due.report)+'  ('+r.d.total+'/3')+(r.lv?'':')')+' · kaam '+_kaamPct(r.st)+(r.st.missed.length?' ('+r.st.missed.length+' chhoote)':'')+' · wk '+r.tot+'/100');
   let text='📊 *Team Board — '+dt+'*\n(Attendance · Day Plan · Day Report)\n\n'+lines.join('\n');
-  if(star) text+='\n\n🏆 *Star of the Week:* '+star.n+' ('+star.wk+'/18)';
+  if(star) text+='\n\n🏆 *Star of the Week:* '+star.n+' ('+star.tot+'/100)';
   if(bvl) text+='\n🌟 *Best Value Lever:* '+bvl+(board.award.valueLeverWhy?' — '+board.award.valueLeverWhy:'');
   text+='\n\n✅ hua · ❌ nahi · ⏳ abhi due nahi\n🙏 Jinke ❌ hain kripya aaj hi pura kar lein.\n\n📲 Board kholein: https://akshardhamassociate.github.io/plot-crm/#board';
   shareReport('Team Board — '+dt, fmtDate(days[0])+' – '+fmtDate(days[5]), crows, text);
@@ -3198,28 +3254,28 @@ function boardHTML(){
     : isToday ? {att:nowH>=BOARD_PLAN_BY?1:0, plan:nowH>=BOARD_PLAN_BY?1:0, report:nowH>=BOARD_REPORT_BY?1:0}
     : {att:0,plan:0,report:0};
   const dot=(done,isDue)=>`<span style="font-size:1.05rem;color:${done?'#16a34a':(isDue?'#dc2626':'#cbd5e1')}">●</span>`;
-  const rows=EXECS.map(n=>{ const key=n.toLowerCase(); return { n, lv:_isLeave(key,board.date), d:_dayScore(key,board.date), wk:_weekScore(key) }; })
-    .sort((a,b)=> b.wk-a.wk || b.d.total-a.d.total);
+  const rows=_boardRows();
   const body=rows.map((r,i)=>`
     <tr style="border-top:1px solid var(--line)">
       <td style="padding:9px 6px;font-weight:600;white-space:nowrap">
         <span style="cursor:pointer" onclick="boardToggleLeave('${esc(r.n)}')" title="Leave mark/hatane ke liye tap">${i+1}. ${esc(r.n)}${r.lv?' 🌴':''}</span>
         <button class="btn ghost" style="padding:1px 7px;margin-left:5px;font-size:.7rem" onclick="openMemberReport('${esc(r.n)}')" title="Pichhle 7 din ka report">📋</button></td>
+      <td style="text-align:center;font-weight:800;color:var(--brand)">${r.tot}/100</td>
+      <td style="text-align:center">${r.st.due?`<b>${_kaamPct(r.st)}</b>`:'<span style="color:var(--muted)">—</span>'}${r.st.missed.length?`<div class="tiny" style="color:#b91c1c;cursor:pointer;font-weight:700" onclick="boardMissed('${esc(r.n)}')">${r.st.missed.length} chhoote</div>`:''}</td>
       ${r.lv
         ? `<td colspan="4" style="text-align:center;color:#0891b2;font-weight:700">${isHoliday(board.date)?'🎉 '+esc(HOLIDAYS[board.date]):'🌴 On Leave'}</td>`
         : `<td style="text-align:center">${dot(r.d.att,due.att)}</td>
       <td style="text-align:center">${dot(r.d.plan,due.plan)}</td>
       <td style="text-align:center">${dot(r.d.report,due.report)}</td>
       <td style="text-align:center;font-weight:800">${r.d.total}/3</td>`}
-      <td style="text-align:center;font-weight:800;color:var(--brand)">${r.wk}/18</td>
     </tr>`).join('');
-  const star=rows[0]&&rows[0].wk>0?rows[0]:null;
+  const star=rows[0]&&rows[0].tot>0?rows[0]:null;
   const bvl=board.award&&board.award.valueLever;
   const awardsHTML=`<div class="row" style="gap:10px;margin:12px 0;flex-wrap:wrap">
       <div class="card" style="flex:1;min-width:150px;padding:12px;background:linear-gradient(135deg,#fef3c7,#fcd34d);border:none">
         <div class="tiny" style="font-weight:800;color:#92400e">🏆 STAR OF THE WEEK</div>
         <div style="font-weight:800;font-size:1.05rem;margin-top:3px">${star?esc(star.n):'—'}</div>
-        <div class="tiny" style="color:#92400e">${star?star.wk+'/18 · top performer':'abhi data nahi'}</div>
+        <div class="tiny" style="color:#92400e">${star?star.tot+'/100 · top performer':'abhi data nahi'}</div>
       </div>
       <div class="card" style="flex:1;min-width:150px;padding:12px;background:linear-gradient(135deg,#dbeafe,#93c5fd);border:none">
         <div style="display:flex;align-items:center;gap:6px"><span class="tiny" style="font-weight:800;color:#1e40af">🌟 BEST VALUE LEVER</span>
@@ -3240,18 +3296,18 @@ function boardHTML(){
       <b style="flex:1;text-align:center">${fmtDate(board.date)}</b>
       <button class="btn ghost sm" onclick="boardShiftDay(1)">›</button>
     </div>
-    <div class="tiny" style="margin:0 2px 10px">Hafta: ${fmtDate(days[0])} – ${fmtDate(days[5])} · 🟢 hua · 🔴 nahi (due nikal gaya) · ⚪ abhi due nahi · Att+Plan 11 baje tak, Report 6 baje tak · roz 3, hafta 18</div>
+    <div class="tiny" style="margin:0 2px 10px">Hafta: ${fmtDate(days[0])} – ${fmtDate(days[5])} · 🟢 hua · 🔴 nahi (due nikal gaya) · ⚪ abhi due nahi · Att+Plan 11 baje tak, Report 6 baje tak · roz 3, hafta 18 (= 30%)</div>
     <div class="card" style="padding:4px 8px;overflow-x:auto">
       <table style="width:100%;border-collapse:collapse;font-size:.85rem">
         <thead><tr style="color:var(--muted);font-size:.7rem;text-transform:uppercase">
           <th style="text-align:left;padding:8px 6px">Naam</th>
-          <th>Att</th><th>Plan</th><th>Report</th><th>Aaj</th><th>Week</th>
+          <th>Week</th><th>Kaam</th><th>Att</th><th>Plan</th><th>Report</th><th>Aaj</th>
         </tr></thead>
         <tbody>${body}</tbody>
       </table>
     </div>
     <div class="tiny" style="margin:12px 2px;color:var(--muted)">Att = attendance lagi · Plan = aaj ke task bhare · Report = sab task ka status bhara · Naam pe tap karke 🌴 leave mark/hata sakte ho (leave din ka score = baaki dino ka average)</div>
-    <div class="tiny" style="margin:8px 2px;color:var(--muted)">⚠ Abhi score sirf discipline (Att+Plan+Report = 30% hissa). KRA/KPI tasks (70%) task-system ban-ne ke baad judega.</div>
+    <div class="tiny" style="margin:8px 2px;color:var(--muted)">Week /100 = 30% discipline (Att+Plan+Report, 18 me se) + 70% Kaam (is hafte jin kaamon ka waqt nikla, unme se kitne Done). "Chhoote" pe tap = kaunse kaam kis din chhoote. Leave/holiday ke din gine nahi jaate.</div>
   </div>`;
 }
 function officeOf(name){ const k=(name||'').toLowerCase();

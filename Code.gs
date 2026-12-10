@@ -239,6 +239,8 @@ function doPost(e) {
       huddleToSheet_(ss, record);
     } else if (type === 'tag') {
       tagNotify_(record);
+    } else if (type === 'work') {
+      saveWork_(ss, record);
     } else if (type === 'kra_sync') {
       const r = kraSyncFromApp_(email);
       return ContentService.createTextOutput(JSON.stringify({ ok: true, data: r })).setMimeType(ContentService.MimeType.JSON);
@@ -1206,7 +1208,7 @@ function _agentTools() {
     fn('add_followup', 'Ek lead pe follow-up log karo (baat + agli date + status). Pehle search_leads se sahi lead ka id lo.', { leadId: { type: 'string' }, note: { type: 'string' }, nextDate: { type: 'string', description: 'YYYY-MM-DD' }, nextAction: { type: 'string' }, status: { type: 'string', enum: ['fresh', 'warm', 'visit', 'nurture', 'hot', 'lost'] } }, ['leadId']),
     fn('create_lead', 'Nayi lead ka form prefill karke kholo (user confirm karega)', { name: { type: 'string' }, mobile: { type: 'string' }, colony: { type: 'string' }, status: { type: 'string' } }, ['name']),
     fn('save_plan', 'Aaj ke kaam (plan) standup me save karo', { tasks: { type: 'array', items: { type: 'string' } } }, ['tasks']),
-    fn('save_report', 'Shaam ki report save karo: har task ka status + feedback + score', { tasks: { type: 'array', items: { type: 'object', properties: { t: { type: 'string' }, st: { type: 'string' }, rm: { type: 'string' } } } }, feedback: { type: 'string' }, score: { type: 'number' } }, ['tasks']),
+    fn('save_report', 'Shaam ki report save karo: har task ka status + feedback + score. st = done / partial / notdone. rm = done ho to PROOF (kya kiya, numbers ke saath), partial/notdone ho to WAJAH. Bina rm ke app task band nahi karega — pehle user se poochho.', { tasks: { type: 'array', items: { type: 'object', properties: { t: { type: 'string' }, st: { type: 'string', enum: ['done', 'partial', 'notdone'] }, rm: { type: 'string' } } } }, feedback: { type: 'string' }, score: { type: 'number' } }, ['tasks']),
     fn('open', 'App me kahin le jao', { what: { type: 'string', enum: ['lead', 'leads', 'funnel', 'board', 'reminders', 'today', 'huddle'] }, id: { type: 'string' } }, ['what']),
     fn('attendance', 'Attendance dekho: punch-in/out time, late, leave. name khaali = khud; name "all" = poori team (kaun aaya, kaun late, kaun chhutti pe, kisne nahi lagayi — sirf admin).', { name: { type: 'string' }, date: { type: 'string', description: 'YYYY-MM-DD, khaali = aaj' } }, []),
     fn('member_report', 'Weekly score (Score Board wala, max 18) + pichhle 7 din ki report (roz attendance/plan/report/score). name khaali = khud.', { name: { type: 'string' } }, []),
@@ -1292,6 +1294,45 @@ function testAgentTTS() {
  *  ponytail: restore ka button nahi hai — zarurat pade to JSON file se wapas daalne ka script tab likhenge.
  * ============================================================
  */
+// ── WORK FOLDERS ──
+/* ============================================================
+ *  KAAM KA FOLDER SYSTEM — har Done (proof ke saath) yahan record hota hai, sabke liye ek jaisa:
+ *   Drive: "Plot CRM — Kaam (proof)" / Naam / 2026-12 Dec / 2026-12-10 / <proof file>
+ *   Sheet: isi spreadsheet ka "work_index" tab — Date | Naam | Type | Kaam | Proof | File | Folder | Saved at
+ *  Root folder pehli baar apne aap banta hai (Script Property WORK_ROOT_ID). Sirf script owner ke Drive me — share aap karein.
+ * ============================================================ */
+var WORK_SHEET = 'work_index';
+var WORK_COLS = ['Date', 'Naam', 'Type', 'Kaam', 'Proof', 'File', 'Folder', 'Saved at'];
+var WORK_MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+function workPath_(name, date) { return [name, date.slice(0, 7) + ' ' + WORK_MON[Number(date.slice(5, 7)) - 1], date]; }
+function workCheck_(rec) {
+  if (KRA_NAMES.indexOf(rec.name) < 0) return 'Naam team list me nahi';
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(rec.date || '')) return 'Date galat';
+  if (!String(rec.title || '').trim()) return 'Kaam khaali';
+  if (rec.url && !/^https:\/\/res\.cloudinary\.com\//.test(rec.url)) return 'Proof file sirf app ke upload (Cloudinary) se li jaati hai';
+  return '';
+}
+function workRow_(rec, fileUrl, folderUrl, now) { return [rec.date, rec.name, rec.type || '', rec.title, rec.proof || '', fileUrl, folderUrl, now]; }
+// ── /WORK FOLDERS ──
+
+function _workFolder_(parts) {
+  var props = PropertiesService.getScriptProperties(), id = props.getProperty('WORK_ROOT_ID'), f = null;
+  if (id) { try { f = DriveApp.getFolderById(id); } catch (e) {} }
+  if (!f) { f = DriveApp.createFolder('Plot CRM — Kaam (proof)'); props.setProperty('WORK_ROOT_ID', f.getId()); }
+  parts.forEach(function (p) { var it = f.getFoldersByName(p); f = it.hasNext() ? it.next() : f.createFolder(p); });
+  return f;
+}
+function saveWork_(ss, rec) {
+  var err = workCheck_(rec); if (err) throw new Error(err);
+  var folder = _workFolder_(workPath_(rec.name, rec.date)), fileUrl = '';
+  if (rec.url) {
+    var blob = UrlFetchApp.fetch(rec.url).getBlob(), ext = (String(rec.url).match(/\.(\w{2,5})(\?|$)/) || [])[1];
+    blob.setName(rec.date + ' — ' + String(rec.title).slice(0, 60) + (ext ? '.' + ext : ''));
+    fileUrl = folder.createFile(blob).getUrl();
+  }
+  getOrCreateSheet(ss, WORK_SHEET, WORK_COLS).appendRow(workRow_(rec, fileUrl, folder.getUrl(), new Date()));
+}
+
 // ── KRA SYNC ──
 /* ============================================================
  *  KRA/KPI SHEET → Plot CRM "tasks" (Routine)
@@ -1331,7 +1372,7 @@ function kraPlan_(rows, names, existingIds) {
     var id = kraDocId_(owner, title);
     if (seen[id]) { notes.push('⚠ Duplicate — upar wali line jaisi'); return; }
     seen[id] = 1; notes.push('✓ Sync');
-    docs.push({ id: id, owner: owner, ownerKey: owner.toLowerCase(), freq: freq, title: title, start: /^\d{4}-\d{2}-\d{2}$/.test(start) ? start : '' });
+    docs.push({ id: id, owner: owner, ownerKey: owner.toLowerCase(), freq: freq, title: title, start: /^\d{4}-\d{2}-\d{2}$/.test(start) ? start : '', isNew: existingIds.indexOf(id) < 0 });
   });
   return { docs: docs, notes: notes, cancel: existingIds.filter(function (id) { return !seen[id]; }) };
 }
@@ -1373,6 +1414,7 @@ function syncKraTasks() {
   var writes = p.docs.map(function (d) {
     var f = { title: S(d.title), type: S('routine'), owner: S(d.owner), ownerKey: S(d.ownerKey), freq: S(d.freq), start: S(d.start),
       status: S('open'), by: S('KRA Sheet'), byKey: S('kra sheet'), byEmail: S(''), src: S('sheet'), ts: { integerValue: now } };
+    if (d.isNew) f.since = S(Utilities.formatDate(new Date(), 'Asia/Kolkata', 'yyyy-MM-dd'));   // "chhoote din" isi din se gine jaate hain
     return { update: { name: base + d.id, fields: f }, updateMask: { fieldPaths: Object.keys(f) } };   // mask → "done" history nahi mitti
   }).concat(p.cancel.map(function (id) {
     return { update: { name: base + id, fields: { status: S('cancelled') } }, updateMask: { fieldPaths: ['status'] } };

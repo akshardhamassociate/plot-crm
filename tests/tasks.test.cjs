@@ -149,6 +149,56 @@ test('hudOrphans: today standup lines (Saathi / old form) not yet tasks and not 
   A.deepEqual(JSON.parse(JSON.stringify(o)), ['New one', 'Part']);
 });
 
+/* ── Hafte ka kaam % + chhoote din (Mon 14 – Sat 19 Dec; aaj Thu 17) ── */
+const WK = ['2026-12-14', '2026-12-15', '2026-12-16', '2026-12-17', '2026-12-18', '2026-12-19'], T = '2026-12-17', noOff = () => false;
+const st = (ts, off) => JSON.parse(JSON.stringify(c.tkWeekStats(ts, WK, T, off || noOff)));
+test('tkWeekStats daily: past days due, today only if done, missed listed', () => {
+  const r = { type: 'routine', freq: 'daily', title: 'Calls', start: '', done: { '2026-12-14': {}, '2026-12-15': {}, '2026-12-17': {} } };
+  const s = st([r]); A.equal(s.due, 4); A.equal(s.done, 3); A.deepEqual(s.missed, [{ title: 'Calls', date: '2026-12-16' }]);
+  A.equal(st([r], x => x === '2026-12-16').due, 3, 'leave/holiday not due');
+  A.equal(st([Object.assign({}, r, { start: '2026-12-16' })]).due, 2, 'before start not due');
+  A.equal(st([Object.assign({}, r, { start: '', since: '2026-12-16' })]).due, 2, 'sheet "since" = start');
+  A.equal(st([Object.assign({}, r, { status: 'cancelled' })]).due, 0);
+});
+test('tkWeekStats weekly/monthly: counted when done, or missed once period is over', () => {
+  A.deepEqual([st([{ type: 'routine', freq: 'weekly', title: 'W', start: '' }]).due], [0]);
+  const wd = st([{ type: 'routine', freq: 'weekly', title: 'W', start: '', done: { '2026-12-14': { date: '2026-12-16' } } }]); A.equal(wd.done, 1); A.equal(wd.due, 1);
+  const over = JSON.parse(JSON.stringify(c.tkWeekStats([{ type: 'routine', freq: 'weekly', title: 'W', start: '' }], WK, '2026-12-21', noOff)));
+  A.equal(over.due, 1); A.equal(over.done, 0); A.equal(over.missed[0].title, 'W');
+  A.equal(st([{ type: 'routine', freq: 'monthly', title: 'M', start: '', done: { '2026-12': { date: '2026-12-15' } } }]).done, 1);
+  A.equal(st([{ type: 'routine', freq: 'monthly', title: 'M', start: '', done: { '2026-12': { date: '2026-12-02' } } }]).due, 0, 'done in another week');
+});
+test('tkWeekStats one-off: deadline passed in week = due (missed if open), done in week = done', () => {
+  const s = st([
+    { type: 'assigned', title: 'Late', start: '2026-12-10', due: '2026-12-15', status: 'open' },
+    { type: 'self', title: 'Future', start: '2026-12-10', due: '2026-12-18', status: 'open' },
+    { type: 'self', title: 'Done', start: '2026-12-10', due: '2026-12-20', status: 'done', doneDate: '2026-12-16' },
+    { type: 'self', title: 'Gone', start: '2026-12-10', due: '2026-12-15', status: 'cancelled' }]);
+  A.equal(s.due, 2); A.equal(s.done, 1); A.deepEqual(s.missed.map(m => m.title), ['Late']);
+});
+test('boardTotal: 30% discipline (of 18) + 70% kaam done %, out of 100', () => {
+  A.equal(c.boardTotal(18, { due: 10, done: 10 }), 100);
+  A.equal(c.boardTotal(9, { due: 4, done: 2 }), 50);
+  A.equal(c.boardTotal(18, { due: 0, done: 0 }), 30, 'no tasks = no 70% part');
+});
+
+/* ── Saathi se Done / Nahi hua ── */
+test('tkVoiceApply: matches spoken tasks, Done needs proof, Nahi hua needs reason, rest left for standup', () => {
+  const list = [mk({ id: 'c', type: 'routine', freq: 'daily', title: '20 calls + synopsis', start: '' }), mk({ id: 'g', type: 'assigned', title: 'Gajanan ji ko inform' }), mk({ id: 's', type: 'self', title: 'Site visit Sharma ji' })];
+  const v = c.tkVoiceApply(list, [{ t: '20 calls', st: 'done', rm: '22 call kiye' }, { t: 'gajanan ji ko inform', st: 'notdone', rm: 'phone band' },
+    { t: 'Site visit Sharma ji', st: 'done', rm: '' }, { t: 'Bank gaya', st: 'done', rm: 'cheque jama' }, { t: 'Site visit', st: '' }], D, 'Luv');
+  A.deepEqual(v.patches.map(p => [p.id, p.st]), [['c', 'done'], ['g', 'notdone']]);
+  A.equal(v.patches[0].patch['done.' + D].proof, '22 call kiye'); A.equal(v.patches[1].patch['miss.' + D].rm, 'phone band');
+  A.deepEqual(JSON.parse(JSON.stringify(v.need)), ['Site visit Sharma ji']);
+  A.deepEqual(v.left.map(x => x.t), ['Bank gaya']);
+  const p = c.tkVoiceApply(list, [{ t: 'Site visit Sharma ji', st: 'partial', rm: 'aadha' }], D, 'Luv');
+  A.equal(p.patches[0].st, 'notdone'); A.match(p.patches[0].patch['miss.' + D].rm, /aadha/);
+});
+test('tkAdd keeps other modals open (Saathi chat) — closes only its own form', () => {
+  const src = html.slice(html.indexOf('async function tkAdd('), html.indexOf('function tkBulkOpen'));
+  A.ok(!src.includes("document.querySelector('.modal-bg')"), 'must not close any modal blindly');
+});
+
 (async () => {
   let fail = 0;
   for (const [n, f] of tests) { try { await f(); console.log('✓', n); } catch (e) { fail++; console.log('✗', n, '\n ', e.message); } }
