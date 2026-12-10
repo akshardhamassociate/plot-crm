@@ -509,26 +509,32 @@ function formsHTML(){
 let helpLang = localStorage.getItem('helpLang')||'hi';
 function setHelpLang(l){ helpLang=l; try{localStorage.setItem('helpLang',l)}catch(_){}; render(); }
 const HELP=[
- {icon:'🔑',hi:{t:'लॉगिन',s:['ऐप खोलें।','अपना ईमेल और पासवर्ड डालें।','"Sign in" दबाएँ। पासवर्ड एडमिन (सर) से मिलेगा।']},
+ {icon:'🌅',hi:{t:'रोज़ का क्रम — बस ये 5 काम',s:['ऑफिस पहुँचकर Attendance → Punch In।','Huddle में आज के काम देखें / नए जोड़ें — सुबह 11 बजे तक।','Today में आज के फॉलो-अप — कॉल करें, हर कॉल के बाद फॉलो-अप भरें।','शाम को Huddle में हर काम पर ✅ Done या ✕ नहीं हुआ — शाम 6 बजे तक।','जाते समय Punch Out।']},
+             en:{t:'Daily routine — just these 5',s:['Reach office → Attendance → Punch In.','Huddle: see / add today’s work — by 11 AM.','Today: call your follow-ups, add a follow-up after every call.','Evening Huddle: mark each task ✅ Done or ✕ Not done — by 6 PM.','Punch Out when leaving.']}},
+ {icon:'🔑',hi:{t:'लॉगिन',s:['ऐप खोलें।','अपना ईमेल और पासवर्ड डालें।','"Sign in" दबाएँ। पासवर्ड एडमिन से मिलेगा।']},
              en:{t:'Login',s:['Open the app.','Enter your email and password.','Tap "Sign in". Get the password from admin.']}},
- {icon:'➕',hi:{t:'नई लीड जोड़ना',s:['नीचे "Add Lead" बटन दबाएँ।','नाम और मोबाइल ज़रूरी हैं — बाकी जानकारी भी भरें।','एग्ज़ीक्यूटिव चुनें (किसे असाइन करनी है)।','"Save" दबाएँ।']},
-            en:{t:'Add a lead',s:['Tap "Add Lead" at the bottom.','Name & mobile required — fill other details too.','Choose the executive (assign to).','Tap "Save".']}},
- {icon:'📞',hi:{t:'कॉल / व्हाट्सएप',s:['किसी लीड पर टैप करें → उसकी पूरी जानकारी खुलेगी।','"Call" या "WhatsApp" बटन दबाएँ।','तैयार मैसेज के लिए "WhatsApp Template" दबाएँ → मैसेज चुनें → Send करें।']},
-            en:{t:'Call / WhatsApp',s:['Tap a lead → detail opens.','Tap "Call" or "WhatsApp".','For templates tap "WhatsApp Template" → pick message → Send.']}},
- {icon:'🔁',hi:{t:'फॉलो-अप',s:['लीड की जानकारी में "Add Follow-up" दबाएँ।','ग्राहक से क्या बात हुई, वह लिखें।','अगली तारीख (Next date) डालें — वह Today/Reminders में दिखेगी।','स्टेटस अपडेट करें (Hot / Warm / Booked)।']},
-            en:{t:'Follow-up',s:['In lead detail tap "Add Follow-up".','Write what was discussed.','Set next date — shows in Today/Reminders.','Update status (Hot/Warm/Booked).']}},
- {icon:'⏰',hi:{t:'Today और Reminders',s:['"Today" में आज के फॉलो-अप दिखते हैं।','"Reminders" में नई और तारीख निकल चुकी (overdue) लीड दिखती हैं।','रोज़ इन्हें देखें ताकि कोई लीड न छूटे।']},
-            en:{t:'Today & Reminders',s:['"Today" shows follow-ups for today.','"Reminders" shows new + overdue leads.','Check daily so no lead is missed.']}},
- {icon:'📋',hi:{t:'हडल (Standup)',s:['"Huddle" खोलें।','कल क्या किया (स्टेटस के साथ), आज के काम, और Issues भरें।','"Save Standup" दबाएँ। सर पूरी टीम का बोर्ड देखते हैं।']},
-            en:{t:'Huddle (Standup)',s:['Open "Huddle".','Fill yesterday (with status), tasks for today, issues.','Tap "Save Standup". Admin sees the team board.']}},
- {icon:'✅',hi:{t:'अटेंडेंस',s:['ऑफिस पहुँचकर "Attendance" खोलें।','"Punch In" दबाएँ (GPS ऑफिस के अंदर होना चाहिए)।','जाते समय "Punch Out" दबाएँ।']},
-            en:{t:'Attendance',s:['Reach office, open "Attendance".','Tap "Punch In" (must be within office GPS).','Tap "Punch Out" when leaving.']}},
- {icon:'☎️',hi:{t:'कॉल लॉग',s:['"Call Log" खोलें (अलग पेज, वही लॉगिन)।','आपको असाइन किए गए नंबर + फीडबैक + तारीख दिखेंगे।','कॉल करके लॉग भरें।']},
-            en:{t:'Call Log',s:['Open "Call Log" (separate page, same login).','See assigned numbers + feedback + date.','Call and fill the log.']}},
- {icon:'📄',hi:{t:'फॉर्म्स',s:['"Forms" खोलें।','Booking / Site Visit फॉर्म पर टैप करें → फॉर्म खुल जाएगा।']},
-            en:{t:'Forms',s:['Open "Forms".','Tap Booking / Site Visit form → it opens.']}},
- {icon:'🔔',hi:{t:'नोटिफिकेशन चालू करें',s:['हेडर में 🔔 दबाएँ → अपना नाम चुनें → Enable करें।','इससे असाइन/रिमाइंडर का नोटिफिकेशन आएगा।']},
-            en:{t:'Notifications ON',s:['Tap 🔔 in header → choose your name → Enable.','You get assign/reminder notifications.']}},
+ {icon:'➕',hi:{t:'नई लीड जोड़ना',s:['नीचे "Add Lead" दबाएँ। नाम और मोबाइल ज़रूरी हैं।','✨ AI से भरो: बस बोलें या लिखें — "रमेश शर्मा 98765 43210, झालावाड़ में 2 बीघा, बजट 20-25 लाख" → "Form bharo" → फॉर्म अपने आप भर जाएगा, जाँचकर Save करें।','"Also assign to" में किसी साथी को जोड़ें तो उसे भी नोटिफिकेशन जाएगा।']},
+             en:{t:'Add a lead',s:['Tap "Add Lead". Name and mobile are required.','✨ Fill with AI: just speak or type the details → "Form bharo" → the form fills itself; check and Save.','"Also assign to" adds a teammate (they get a notification too).']}},
+ {icon:'📞',hi:{t:'लीड पर काम',s:['किसी लीड पर टैप करें → पूरी जानकारी खुलेगी।','Call / WhatsApp — सीधे कॉल या मैसेज।','WhatsApp Template — तैयार मैसेज (पहली बातचीत, साइट विज़िट, रेट, बुकिंग…), नाम-कॉलोनी अपने आप भरते हैं।','✨ Message banao — AI ग्राहक के हिसाब से मैसेज लिख देगा।','💬 Reply aaya — ग्राहक का जवाब पेस्ट करें, AI बताएगा मतलब और आगे क्या बोलें।','🎧 Audit — कॉल रिकॉर्डिंग की AI जाँच। 🔔 Tag karo — किसी साथी को इस लीड पर बुलाएँ।']},
+             en:{t:'Working a lead',s:['Tap a lead → full details open.','Call / WhatsApp buttons.','WhatsApp Template — ready messages; name and colony fill in automatically.','✨ Message banao — AI writes a message for this customer.','💬 Reply aaya — paste the customer reply, AI explains it and suggests what to say.','🎧 Audit — AI check of the call recording. 🔔 Tag karo — call a teammate onto this lead.']}},
+ {icon:'🔁',hi:{t:'फॉलो-अप (हर कॉल के बाद ज़रूरी)',s:['लीड में "Add Follow-up" दबाएँ।','क्या बात हुई, कॉल का नतीजा, अगली तारीख, अगला कदम, नया स्टेटस भरें।','कॉल रिकॉर्डिंग / फोटो सबूत भी लगा सकते हैं।','अगली तारीख डालेंगे तो उसी दिन लीड Today में अपने आप आएगी।','साइट विज़िट हो जाए तो "Site visit report" भरें। Booked करने पर प्लॉट और वैल्यू ज़रूर भरें।']},
+             en:{t:'Follow-up (after every call)',s:['In the lead, tap "Add Follow-up".','Fill what was said, call result, next date, next action, new status.','You can attach the call recording / a proof photo.','The next date puts the lead in Today on that day.','After a site visit fill "Site visit report". When Booked, fill plots and value.']}},
+ {icon:'⏰',hi:{t:'Today, Reminders, Board, Colonies',s:['Today — आज के फॉलो-अप।','Reminders — नई लीड + जिनकी तारीख निकल गई (लाल = देर)। रोज़ ख़ाली करें।','Board — लीड्स स्टेज के हिसाब से कॉलम में।','Colonies — हर कॉलोनी की लीड्स एक जगह। 🔎 Search से नाम / नंबर ढूँढें।']},
+             en:{t:'Today, Reminders, Board, Colonies',s:['Today — today’s follow-ups.','Reminders — new + overdue leads (red = late). Clear them daily.','Board — leads in columns by stage.','Colonies — all leads of a colony in one place. 🔎 Search by name / number.']}},
+ {icon:'✅',hi:{t:'काम (Tasks)',s:['🔁 Routine — KRA/KPI, ऑफिस की शीट से अपने आप आते हैं (रोज़ / हर हफ़्ते / हर महीने)।','🙋 Self — जो काम आपने खुद लिया। 📌 Assigned — किसी ने आपको दिया।','Tasks पेज पर अपने सारे काम; नया काम जोड़ें या किसी साथी को काम दें (आख़िरी तारीख के साथ)।','जो काम बाकी है उसकी सुबह WhatsApp पर याद आएगी — "ज़िम्मेदारी ली: 4 दिन हुए · 2 दिन बचे"।','हर Done का सबूत Drive में आपके नाम → महीने → तारीख के फ़ोल्डर में सेव होता है।']},
+             en:{t:'Tasks',s:['🔁 Routine — KRA/KPI, come automatically from the office sheet (daily / weekly / monthly).','🙋 Self — work you took on. 📌 Assigned — given to you by someone.','Tasks page: all your work; add a task or give one to a teammate (with a deadline).','Pending work gets a morning WhatsApp reminder.','Every Done proof is saved in Drive: your name → month → date folder.']}},
+ {icon:'📋',hi:{t:'Huddle (सुबह प्लान, शाम रिपोर्ट)',s:['सुबह: आज की पूरी लिस्ट दिखेगी। कोई नया काम नीचे लिखें — वह अपने आप आपका Self काम बन जाएगा।','शाम: हर काम पर ✅ Done = क्या किया लिखें / फोटो लगाएँ (सबूत ज़रूरी)।','✕ नहीं हुआ = वजह लिखें (ज़रूरी)।']},
+             en:{t:'Huddle (morning plan, evening report)',s:['Morning: today’s full list shows. Write any new work below — it becomes your Self task.','Evening: ✅ Done = write what you did / add a photo (proof required).','✕ Not done = write the reason (required).']}},
+ {icon:'🏆',hi:{t:'Score Board (हफ़्ते के 100 नंबर)',s:['30 नंबर — अनुशासन: Punch In + सुबह का Plan (11 बजे तक) + शाम की Report (6 बजे तक)।','70 नंबर — काम: इस हफ़्ते जितने काम का समय था, उनमें से कितने Done हुए।','जिस दिन काम छूटा वह "छूटे" में गिना जाता है। Leave, छुट्टी और रविवार नहीं गिने जाते।','हफ़्ते में सबसे ऊपर = 🏆 Star of the Week।']},
+             en:{t:'Score Board (100 per week)',s:['30 — discipline: Punch In + morning Plan (by 11) + evening Report (by 6).','70 — work: of the tasks due this week, how many were Done.','A missed day counts as "missed". Leave, holidays and Sundays are not counted.','Top of the week = 🏆 Star of the Week.']}},
+ {icon:'🎙️',hi:{t:'साथी (Saathi) — बोलकर काम करें',s:['Menu → 🎙️ Saathi खोलें और बोलें।','"शर्मा जी की लीड दिखाओ" / "नई लीड: सुरेश, विनायक में प्लॉट चाहिए"','"रमेश जी का फॉलो-अप जोड़ो, परसों फिर कॉल करना है"','"आज का प्लान: 20 कॉल, शर्मा जी की साइट विज़िट"','"ट्रेनिंग हो गई, 12 लोग आए" → Done। "साइट विज़िट नहीं हुई, ग्राहक बाहर थे" → नहीं हुआ।','"मेरी अटेंडेंस / मेरा स्कोर बताओ"','सेव करने से पहले साथी पूछेगा — हाँ बोलेंगे तभी सेव होगा।']},
+             en:{t:'Saathi — work by voice',s:['Menu → 🎙️ Saathi, then speak.','"Show Sharma ji lead" / "New lead: Suresh, wants a plot in Vinayak"','"Add follow-up for Ramesh ji, call again day after tomorrow"','"Today’s plan: 20 calls, Sharma ji site visit"','"Training done, 12 people came" → Done. "Site visit did not happen, customer away" → Not done.','"Tell my attendance / my score"','Saathi asks before saving — it saves only when you say yes.']}},
+ {icon:'🕘',hi:{t:'अटेंडेंस',s:['ऑफिस पहुँचकर "Attendance" खोलें।','"Punch In" दबाएँ (GPS ऑफिस के अंदर होना चाहिए)।','जाते समय "Punch Out" दबाएँ।']},
+             en:{t:'Attendance',s:['Open "Attendance" at office.','Tap "Punch In" (GPS must be inside office).','Tap "Punch Out" when leaving.']}},
+ {icon:'🧰',hi:{t:'बाकी टूल',s:['🧱 Wall — टीम की पोस्ट, आज के जन्मदिन 🎂, Quote और Story of the Day।','✍️ Quick Message — अपनी बात बोलें / लिखें, किसे भेजना है चुनें → AI साफ़ मैसेज बना देगा।','📖 Story Maker — ग्राहक, एजेंट, सरपंच के लिए कहानी वाली स्क्रिप्ट (वीडियो के लिए)।','☎️ Call Log — आपको दिए गए नंबर; कॉल करके फीडबैक भरें।','📄 Forms — Booking / Site Visit फॉर्म। 📊 Synopsis — रोज़ की रिपोर्ट (जिन्हें अनुमति है)।','☰ Menu — बाकी सारे ऑप्शन यहीं हैं।']},
+             en:{t:'Other tools',s:['🧱 Wall — team posts, birthdays 🎂, Quote and Story of the Day.','✍️ Quick Message — speak / type your point, choose who it is for → AI writes a clean message.','📖 Story Maker — story scripts for customers, agents, sarpanch (for videos).','☎️ Call Log — numbers assigned to you; call and fill feedback.','📄 Forms — Booking / Site Visit forms. 📊 Synopsis — daily report (if allowed).','☰ Menu — all other options are here.']}},
+ {icon:'🔔',hi:{t:'नोटिफिकेशन चालू करें',s:['Menu → 🔔 Notif ON दबाएँ।','इससे असाइन / रिमाइंडर का नोटिफिकेशन आएगा।','कहीं अटकें तो साथी से पूछें या Luv को बताएँ।']},
+            en:{t:'Notifications ON',s:['Menu → 🔔 Notif ON.','You get assign / reminder notifications.','Stuck? Ask Saathi or tell Luv.']}},
 ];
 function helpHTML(){
   const lang=helpLang;
@@ -1356,7 +1362,9 @@ async function _agTool(name,a){
   if(name==='member_report'){ const nm=_agWho(a.name); if(!_agCanSee(nm)) return {error:'Doosre member ki report sirf admin dekh sakte hain'};
     const h=await _agHist(nm);
     const last7=[]; for(let i=0;i<7;i++){ const x=new Date(); x.setUTCDate(x.getUTCDate()-i); last7.push(x.toISOString().slice(0,10)); }
-    return {name:nm, weekScore:_weekScoreOf(h.std,h.att,today()), weekMax:18, last7:last7.map(d=>_dayScoreOf(h.std,h.att,d))}; }
+    if(!tk.loaded) await tkLoad();
+    const wk=_weekScoreOf(h.std,h.att,today()), st=tkWeekStats(tk.all.filter(t=>t.ownerKey===nm.toLowerCase()),_weekDates(today()),today(),x=>_dayScoreOf(h.std,h.att,x).leave);
+    return {name:nm, weekScore:boardTotal(wk,st), weekMax:100, discipline:wk+'/18 (30%)', kaamDone:st.done, kaamDue:st.due, chhoote:st.missed.slice(0,10), last7:last7.map(d=>_dayScoreOf(h.std,h.att,d))}; }
   if(name==='standup_history'){ const nm=_agWho(a.name); if(!_agCanSee(nm)) return {error:'Doosre member ke standup sirf admin dekh sakte hain'};
     const n=Math.min(Math.max(parseInt(a.days)||7,1),14), from=new Date(Date.now()-n*86400e3).toISOString().slice(0,10);
     const h=await _agHist(nm);
