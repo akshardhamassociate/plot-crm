@@ -2683,6 +2683,13 @@ function tkIsPending(t,d){
 // mere pending: routine pehle, phir sabse paas wali deadline (Tasks page + Huddle dono yahi use karte hain)
 function tkMine(all,me,d){ const k=String(me||'').toLowerCase(), left=t=>t.type==='routine'?-1e9:(t.due?_tkDiff(d,t.due):1e9);
   return all.filter(t=>t.ownerKey===k&&tkIsPending(t,d)).sort((a,b)=>left(a)-left(b)); }
+// jiske kaam pending hain: team ke order me, har bande ki list (routine pehle, phir sabse paas deadline) + late ginti
+function tkReminders(all,names,d){
+  const owners=[...new Set(all.map(t=>t.owner).filter(Boolean))];
+  return names.filter(n=>owners.includes(n)).concat(owners.filter(n=>!names.includes(n)))
+    .map(n=>{ const list=tkMine(all,n,d); return {name:n,list,late:list.filter(t=>t.type!=='routine'&&t.due&&_tkDiff(d,t.due)<0).length}; })
+    .filter(x=>x.list.length);
+}
 function tkDueLine(t,d){
   const n=_tkDiff(t.start||d,d); let s='ज़िम्मेदारी ली: '+(n>0?n+' दिन हुए':'आज');
   if(t.due){ const l=_tkDiff(d,t.due); s+=' · '+(l>0?l+' दिन बचे':l===0?'आज आख़िरी दिन':'⚠ '+(-l)+' दिन देर'); }
@@ -2722,7 +2729,7 @@ function tkGroupText(list,d){
 let tk={all:[],tab:'mine',err:'',loaded:false,busy:false};
 const _tkMe=()=>hudMyName()||'';
 function _tkErr(e){ return (e&&e.code==='permission-denied') ? 'Tasks ka access nahi — Firestore me "tasks" ka rule chahiye (admin se kaho).' : ((e&&e.message)||String(e||'Kuch gadbad hui')); }
-function openTasks(tab){ route.view='tasks'; route.id=null; if(tab) tk.tab=tab; render(); window.scrollTo(0,0); tkLoad(); if(isAdmin()) teamPhonesLoad(); }
+function openTasks(tab){ route.view='tasks'; route.id=null; if(tab) tk.tab=tab; render(); window.scrollTo(0,0); tkLoad(); if(canViewAllHA()) teamPhonesLoad(); }
 async function tkLoad(){
   const me=_tkMe().toLowerCase();
   try{
@@ -2765,15 +2772,15 @@ function tasksHTML(){
     ${other.length?other.map(t=>tkCard(t,d)).join(''):'<div class="tiny" style="margin-bottom:10px">Koi pending kaam nahi 👍</div>'}
     ${given.length?`<div class="sec">📤 Maine diye — abhi khule (${given.length})</div>${given.map(t=>tkCard(t,d,true)).join('')}`:''}`;
   else {
-    const by={}; pend.forEach(t=>(by[t.owner]=by[t.owner]||[]).push(t));
-    const names=EXECS.filter(n=>by[n]).concat(Object.keys(by).filter(n=>!EXECS.includes(n)));
+    const rem=tkReminders(tk.all,EXECS,d);
     body=`<div class="row" style="gap:8px;margin:4px 0 12px;flex-wrap:wrap">
+        <button class="btn sm" style="background:#22c55e" onclick="tkRemindOpen()">📲 Sabke reminders (${rem.length})</button>
         <button class="btn sm" style="background:#22c55e" onclick="tkGroupShare()">${IC.wa} Group hisaab</button>
         ${isAdmin()?`<button class="btn ghost sm" onclick="tkSheetSync()">🔄 KRA Sheet se sync</button><button class="btn ghost sm" onclick="tkBulkOpen()">📥 List se bharo</button>`:''}</div>
-      ${names.length?names.map(n=>{ const l=by[n].slice().sort((a,b)=>left(a)-left(b)), late=l.filter(t=>t.type!=='routine'&&t.due&&left(t)<0).length;
+      ${rem.length?rem.map(({name:n,list:l,late})=>{
         return `<details class="card" style="padding:12px 14px;margin-bottom:9px"><summary style="display:flex;align-items:center;gap:8px;cursor:pointer;list-style:none">
           <b class="grow">${esc(n)}</b><span class="tiny">${l.length} pending${late?` · <b style="color:#b91c1c">${late} late</b>`:''}</span>
-          ${isAdmin()?`<button class="btn sm" style="background:#22c55e;flex:none" data-n="${esc(n)}" onclick="event.preventDefault();tkWa(this.dataset.n)" title="Subah ka WhatsApp yaad">${IC.wa}</button>`:''}</summary>
+          <button class="btn sm" style="background:#22c55e;flex:none" data-n="${esc(n)}" onclick="event.preventDefault();tkWa(this.dataset.n)" title="WhatsApp yaad">${IC.wa}</button></summary>
           <div style="margin-top:10px">${l.map(t=>tkCard(t,d)).join('')}</div></details>`; }).join('')
         :'<div class="empty">Sab kaam band 👍</div>'}`;
   }
@@ -2858,7 +2865,21 @@ async function tkDoneSave(id){
 }
 async function tkDelete(id){ if(!confirm('Ye kaam hata dein?')) return;
   try{ await db.collection('tasks').doc(id).delete(); toast('Hata diya'); await tkLoad(); }catch(e){ alert(_tkErr(e)); } }
-function tkWa(name){ const d=today(), list=tk.all.filter(t=>t.owner===name&&tkIsPending(t,d));
+// Ek screen: jiske kaam pending, uska ek-tap WhatsApp (madam/Kamana subah yahin se bhejein). ✓ = is device se aaj bheja
+function tkRemindOpen(){
+  const d=today(), rem=tkReminders(tk.all,EXECS,d), sent=tk.sent||{};
+  const ex=document.querySelector('.modal-bg'); if(ex) ex.remove();
+  modal(`<h2>📲 Sabke reminders</h2><div class="msub">${rem.length} logon ke kaam pending · har naam pe tap = WhatsApp message taiyar</div>
+    <div style="max-height:55vh;overflow:auto">${rem.length?rem.map(x=>`<div style="display:flex;gap:10px;align-items:center;padding:9px 0;border-bottom:1px solid var(--line)">
+      <div style="flex:1;min-width:0"><b>${esc(x.name)}</b>${sent[x.name]===d?' <span class="tiny" style="color:#047857;font-weight:800">✓ bheja</span>':''}
+        <div class="tiny">${x.list.length} kaam${x.late?` · <b style="color:#b91c1c">${x.late} late</b>`:''}${TEAM_PHONES[x.name]?'':' · ⚠ number nahi'}</div></div>
+      <button class="btn sm" style="background:#22c55e;flex:none" data-n="${esc(x.name)}" onclick="tkWa(this.dataset.n)">${IC.wa} Bhejo</button></div>`).join('')
+      :'<div class="empty">Kisi ka kaam pending nahi 👍</div>'}</div>
+    ${rem.some(x=>!TEAM_PHONES[x.name])&&isAdmin()?`<div class="tiny" style="margin-top:8px">⚠ wale ka number "📇 Team WhatsApp numbers" me daalo — tab tak WhatsApp me naam khud chunna hoga.</div>`:''}
+    <button class="btn ghost" style="width:100%;margin-top:12px" onclick="this.closest('.modal-bg').remove()">Close</button>`);
+}
+function tkWa(name){ const d=today(), list=tkMine(tk.all,name,d);
+  tk.sent=tk.sent||{}; tk.sent[name]=d; if(document.querySelector('.modal-bg')) setTimeout(tkRemindOpen,300);
   window.open('https://wa.me/'+_waNum(TEAM_PHONES[name]||'')+'?text='+encodeURIComponent(tkPersonText(name,list,d)),'_blank'); }
 // KRA/KPI routine ka asli source = Smart Call Log Google Sheet ka "kra_tasks" tab (Code.gs syncKraTasks, har ghante bhi)
 // jawab padhte hain (no-cors nahi) — warna server ki galti chup-chaap kho jaati thi

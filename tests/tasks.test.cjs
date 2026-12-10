@@ -94,6 +94,18 @@ test('tkSheetSync: shows server error instead of failing silently; success shows
   A.ok(shown.includes('12') && shown.includes('1 band'), shown); A.equal(loads, 1);
 });
 
+test('tkReminders: only people with pending work, team order, each list sorted (routine, then urgent)', () => {
+  const all = [
+    { type: 'self', owner: 'Luv', ownerKey: 'luv', start: '2026-12-15', due: '2026-12-25', status: 'open', title: 'L1' },
+    { type: 'routine', freq: 'daily', owner: 'Luv', ownerKey: 'luv', start: '', title: 'L0' },
+    { type: 'self', owner: 'Rupesh Ji', ownerKey: 'rupesh ji', start: '2026-12-15', status: 'done', title: 'R' },
+    { type: 'assigned', owner: 'Ankush Mehra', ownerKey: 'ankush mehra', start: '2026-12-10', due: '2026-12-17', status: 'open', title: 'A' },
+    { type: 'self', owner: 'Naya Banda', ownerKey: 'naya banda', start: '2026-12-15', status: 'open', title: 'N' }];
+  const r = c.tkReminders(all, ['Rupesh Ji', 'Ankush Mehra', 'Luv'], '2026-12-19');
+  A.deepEqual(r.map(x => x.name), ['Ankush Mehra', 'Luv', 'Naya Banda']);
+  A.deepEqual(r[1].list.map(t => t.title), ['L0', 'L1']); A.equal(r[0].late, 1); A.equal(r[1].late, 0);
+});
+
 (async () => {
   let fail = 0;
   for (const [n, f] of tests) { try { await f(); console.log('✓', n); } catch (e) { fail++; console.log('✗', n, '\n ', e.message); } }
