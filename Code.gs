@@ -200,7 +200,8 @@ function doGet(e) {
 function doPost(e) {
   let body;
   try { body = JSON.parse(e.postData.contents); } catch (pe) { body = {}; }
-  if (!_authEmail(body.idt)) {   // login check — lock lene se pehle
+  const email = _authEmail(body.idt);
+  if (!email) {   // login check — lock lene se pehle
     return ContentService
       .createTextOutput(JSON.stringify({ ok: false, error: 'AUTH: login zaroori hai' }))
       .setMimeType(ContentService.MimeType.JSON);
@@ -238,6 +239,9 @@ function doPost(e) {
       huddleToSheet_(ss, record);
     } else if (type === 'tag') {
       tagNotify_(record);
+    } else if (type === 'kra_sync') {
+      const r = kraSyncFromApp_(email);
+      return ContentService.createTextOutput(JSON.stringify({ ok: true, data: r })).setMimeType(ContentService.MimeType.JSON);
     }
 
     return ContentService
@@ -1288,6 +1292,112 @@ function testAgentTTS() {
  *  ponytail: restore ka button nahi hai — zarurat pade to JSON file se wapas daalne ka script tab likhenge.
  * ============================================================
  */
+// ── KRA SYNC ──
+/* ============================================================
+ *  KRA/KPI SHEET → Plot CRM "tasks" (Routine)
+ *  Isi spreadsheet ka tab "kra_tasks": Naam | Frequency | Kaam | Active | Shuru | Sync status
+ *  Luv/Bhavesh yahan list bharte hain → har ghante (aur app ke "🔄 Sheet se sync" se) Firestore me.
+ *  Row hatao ya Active = no → app me wo routine band (cancelled). Done/proof history safe rehti hai.
+ *  Ek baar: installKraSync()  (app ka sync button bhi trigger na ho to khud laga deta hai)
+ * ============================================================ */
+var KRA_SHEET = 'kra_tasks';
+var KRA_COLS = ['Naam', 'Frequency', 'Kaam', 'Active', 'Shuru', 'Sync status'];
+// ⚠ index.html ke EXECS jaisa hi rakho (test isko check karta hai)
+var KRA_NAMES = ['Rupesh Ji','Kamana ji','Sunil Meghwal Ji','Sunil Pankaj Ji','Leeladhar ji','Krishan Ji','Raghavendra Ji','Shaffat Ji','Rahul','Bhavesh','Luv','Rashid Ji','Ankush Mehra'];
+var KRA_ADMINS = ['krishan.sr1974@gmail.com', 'trainer.akshardham@gmail.com', 'bhaveshakd3@gmail.com'];
+var KRA_FREQ = { daily:'daily', roz:'daily', rozana:'daily', din:'daily', 'रोज़':'daily', 'रोज':'daily', 'दैनिक':'daily',
+  weekly:'weekly', hafta:'weekly', saptahik:'weekly', 'हफ्ता':'weekly', 'हफ़्ता':'weekly', 'साप्ताहिक':'weekly',
+  monthly:'monthly', mahina:'monthly', masik:'monthly', 'महीना':'monthly', 'मासिक':'monthly' };
+
+// owner+kaam se pakki id → dobara sync = wahi doc update (duplicate nahi)
+function kraDocId_(owner, title) {
+  var s = String(owner || '').trim().toLowerCase() + '|' + String(title || '').trim().toLowerCase(), h = 5381, g = 52711;
+  for (var i = 0; i < s.length; i++) { var ch = s.charCodeAt(i); h = (h * 33 ^ ch) >>> 0; g = (g * 31 + ch) >>> 0; }
+  return 'kra_' + h.toString(36) + g.toString(36);
+}
+// rows = sheet ki values (header ke bina), har cell string. existingIds = Firestore me src:'sheet' wale chalu docs
+function kraPlan_(rows, names, existingIds) {
+  var key = function (n) { return String(n || '').toLowerCase().replace(/\s+ji$/, '').trim(); };
+  var docs = [], notes = [], seen = {};
+  rows.forEach(function (r) {
+    var n = String(r[0] || '').trim(), f = String(r[1] || '').trim().toLowerCase(), title = String(r[2] || '').trim();
+    var active = String(r[3] || '').trim().toLowerCase(), start = String(r[4] || '').trim();
+    if (!n && !f && !title) { notes.push(''); return; }
+    var owner = names.filter(function (x) { return key(x) === key(n); })[0], freq = KRA_FREQ[f];
+    if (!owner) { notes.push('⚠ Naam app me nahi (dropdown se chuno)'); return; }
+    if (!freq) { notes.push('⚠ Frequency: daily / weekly / monthly'); return; }
+    if (!title) { notes.push('⚠ Kaam khaali hai'); return; }
+    if (/^(no|nahi|n|false|band)$/.test(active)) { notes.push('⏸ Band'); return; }
+    var id = kraDocId_(owner, title);
+    if (seen[id]) { notes.push('⚠ Duplicate — upar wali line jaisi'); return; }
+    seen[id] = 1; notes.push('✓ Sync');
+    docs.push({ id: id, owner: owner, ownerKey: owner.toLowerCase(), freq: freq, title: title, start: /^\d{4}-\d{2}-\d{2}$/.test(start) ? start : '' });
+  });
+  return { docs: docs, notes: notes, cancel: existingIds.filter(function (id) { return !seen[id]; }) };
+}
+// ── /KRA SYNC ──
+
+function _kraSheet_(ss) {
+  var fresh = !ss.getSheetByName(KRA_SHEET), sh = getOrCreateSheet(ss, KRA_SHEET, KRA_COLS);
+  if (fresh) {
+    var dv = function (list) { return SpreadsheetApp.newDataValidation().requireValueInList(list, true).setAllowInvalid(false).build(); };
+    sh.getRange('A2:A1000').setDataValidation(dv(KRA_NAMES));
+    sh.getRange('B2:B1000').setDataValidation(dv(['daily', 'weekly', 'monthly']));
+    sh.getRange('D2:D1000').setDataValidation(dv(['yes', 'no']));
+    sh.getRange('E2:E1000').setNumberFormat('yyyy-mm-dd');
+    sh.setColumnWidth(1, 150); sh.setColumnWidth(3, 320); sh.setColumnWidth(6, 260);
+  }
+  return sh;
+}
+function _kraExisting_(at) {
+  var url = 'https://firestore.googleapis.com/v1/projects/' + FB_PROJECT + '/databases/(default)/documents:runQuery';
+  var q = { structuredQuery: { from: [{ collectionId: 'tasks' }], where: { fieldFilter: { field: { fieldPath: 'src' }, op: 'EQUAL', value: { stringValue: 'sheet' } } } } };
+  var res = UrlFetchApp.fetch(url, { method: 'post', contentType: 'application/json', headers: { Authorization: 'Bearer ' + at }, muteHttpExceptions: true, payload: JSON.stringify(q) });
+  if (res.getResponseCode() !== 200) throw new Error('Tasks padh nahi paaye: ' + res.getContentText().slice(0, 300));
+  var out = [];
+  (JSON.parse(res.getContentText()) || []).forEach(function (x) {
+    if (!x.document) return; var f = x.document.fields || {};
+    if (f.status && f.status.stringValue === 'cancelled') return;
+    out.push(x.document.name.split('/').pop());
+  });
+  return out;
+}
+function syncKraTasks() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet(), sh = _kraSheet_(ss), tz = Session.getScriptTimeZone();
+  var vals = sh.getDataRange().getValues().slice(1);
+  var rows = vals.map(function (r) { return r.slice(0, 5).map(function (v) {
+    return (v instanceof Date && !isNaN(v)) ? Utilities.formatDate(v, tz, 'yyyy-MM-dd') : String(v == null ? '' : v).trim(); }); });
+  var at = _fcmAccessToken(), p = kraPlan_(rows, KRA_NAMES, _kraExisting_(at));
+  var base = 'projects/' + FB_PROJECT + '/databases/(default)/documents/tasks/', now = String(Date.now());
+  var S = function (v) { return { stringValue: String(v) }; };
+  var writes = p.docs.map(function (d) {
+    var f = { title: S(d.title), type: S('routine'), owner: S(d.owner), ownerKey: S(d.ownerKey), freq: S(d.freq), start: S(d.start),
+      status: S('open'), by: S('KRA Sheet'), byKey: S('kra sheet'), byEmail: S(''), src: S('sheet'), ts: { integerValue: now } };
+    return { update: { name: base + d.id, fields: f }, updateMask: { fieldPaths: Object.keys(f) } };   // mask → "done" history nahi mitti
+  }).concat(p.cancel.map(function (id) {
+    return { update: { name: base + id, fields: { status: S('cancelled') } }, updateMask: { fieldPaths: ['status'] } };
+  }));
+  for (var i = 0; i < writes.length; i += 400) {
+    var res = UrlFetchApp.fetch('https://firestore.googleapis.com/v1/projects/' + FB_PROJECT + '/databases/(default)/documents:commit', {
+      method: 'post', contentType: 'application/json', headers: { Authorization: 'Bearer ' + at }, muteHttpExceptions: true,
+      payload: JSON.stringify({ writes: writes.slice(i, i + 400) }) });
+    if (res.getResponseCode() !== 200) throw new Error('Firestore commit fail: ' + res.getContentText().slice(0, 300));
+  }
+  if (rows.length) sh.getRange(2, 6, rows.length, 1).setValues(p.notes.map(function (n) { return [n]; }));
+  Logger.log('KRA sync — ' + p.docs.length + ' chalu, ' + p.cancel.length + ' band kiye');
+  return { synced: p.docs.length, cancelled: p.cancel.length };
+}
+function installKraSync() {
+  ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'syncKraTasks') ScriptApp.deleteTrigger(t); });
+  ScriptApp.newTrigger('syncKraTasks').timeBased().everyHours(1).create();
+  Logger.log('✅ KRA sheet sync chalu — har ghante.');
+}
+function kraSyncFromApp_(email) {
+  if (KRA_ADMINS.indexOf(email) < 0) throw new Error('Sirf admin sync kar sakte hain');
+  if (!ScriptApp.getProjectTriggers().some(function (t) { return t.getHandlerFunction() === 'syncKraTasks'; })) installKraSync();
+  return syncKraTasks();
+}
+
 var BACKUP_COLLECTIONS = ['leads', 'standups', 'attendance', 'wall', 'awards', 'config', 'watemplates'];
 var BACKUP_KEEP = 12;
 

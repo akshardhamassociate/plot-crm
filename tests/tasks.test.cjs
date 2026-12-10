@@ -71,6 +71,17 @@ test('tkGroupText: one-offs grouped by owner, most urgent first; routine left ou
   A.ok(t.indexOf('• B') < t.indexOf('• A'), 'late first'); A.ok(!t.includes('• R'));
 });
 
+test('tkMine: only my pending tasks, routine first, then most urgent deadline', () => {
+  const all = [
+    { id: '1', type: 'self', ownerKey: 'luv', start: '2026-12-15', due: '2026-12-25', status: 'open' },
+    { id: '2', type: 'assigned', ownerKey: 'luv', start: '2026-12-10', due: '2026-12-17', status: 'open' },
+    { id: '3', type: 'routine', freq: 'daily', ownerKey: 'luv', start: '' },
+    { id: '4', type: 'self', ownerKey: 'luv', start: '2026-12-15', status: 'done' },
+    { id: '5', type: 'self', ownerKey: 'rupesh ji', start: '2026-12-15', status: 'open' },
+    { id: '6', type: 'self', ownerKey: 'luv', start: '2026-12-15', status: 'open' }];
+  A.deepEqual(c.tkMine(all, 'Luv', '2026-12-19').map(t => t.id), ['3', '2', '1', '6']);
+});
+
 (async () => {
   let fail = 0;
   for (const [n, f] of tests) { try { await f(); console.log('✓', n); } catch (e) { fail++; console.log('✗', n, '\n ', e.message); } }

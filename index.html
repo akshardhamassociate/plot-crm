@@ -2446,7 +2446,7 @@ function hudShareReport(){
 
 // mode: 'plan' | 'report' (Home ke tiles se seedha) — warna 2 baje se pehle plan, baad me report
 function openHuddle(mode){ route.view='huddle'; route.id=null; hud.date=today(); hud.mine=[]; hud.items=[]; hud.draft=blankDraft(); hud.report=null; hud.editing=false; hud.execFilter='';
-  hud.mode=(mode==='plan'||mode==='report')?mode:(new Date(Date.now()+5.5*3600e3).getUTCHours()<14?'plan':'report'); hud.open={}; render(); hudLoad(); window.scrollTo(0,0); }
+  hud.mode=(mode==='plan'||mode==='report')?mode:(new Date(Date.now()+5.5*3600e3).getUTCHours()<14?'plan':'report'); hud.open={}; render(); hudLoad(); tkLoad(); window.scrollTo(0,0); }
 function hudEdit(id){ const s=hud.mine.find(x=>x.id===id); if(!s) return;
   hud.draft={ date:s.date, yesterday:stdYesterday(s), tasks:stdTasks(s), issues:stdIssues(s) };
   if(!hud.draft.tasks.length) hud.draft.tasks=[_blankTask()];
@@ -2613,6 +2613,7 @@ function huddleHTML(){
         ${hud.open.date?`<input id="hud_date" type="date" value="${d.date}" onchange="hudFormDate(this.value)" style="width:auto">`
           :`<a href="#" class="tiny" onclick="hudTog('date');return false" style="font-weight:700;color:var(--muted)">${fmtDate(d.date)} · change</a>`}
       </div>
+      ${d.date===today()?hudTasksHTML():''}
       <div style="margin-top:12px">${yestHTML}</div>
       ${body}
       <div class="row" style="gap:9px;margin-top:16px">
@@ -2679,6 +2680,9 @@ function tkIsPending(t,d){
   if(t.type==='routine') return !(t.done&&t.done[tkPeriod(t.freq,d)]) && !(t.freq==='daily' && new Date(d+'T00:00:00Z').getUTCDay()===0);
   return t.status!=='done';
 }
+// mere pending: routine pehle, phir sabse paas wali deadline (Tasks page + Huddle dono yahi use karte hain)
+function tkMine(all,me,d){ const k=String(me||'').toLowerCase(), left=t=>t.type==='routine'?-1e9:(t.due?_tkDiff(d,t.due):1e9);
+  return all.filter(t=>t.ownerKey===k&&tkIsPending(t,d)).sort((a,b)=>left(a)-left(b)); }
 function tkDueLine(t,d){
   const n=_tkDiff(t.start||d,d); let s='ज़िम्मेदारी ली: '+(n>0?n+' दिन हुए':'आज');
   if(t.due){ const l=_tkDiff(d,t.due); s+=' · '+(l>0?l+' दिन बचे':l===0?'आज आख़िरी दिन':'⚠ '+(-l)+' दिन देर'); }
@@ -2728,7 +2732,7 @@ async function tkLoad(){
       const m={}; a.docs.concat(b.docs).forEach(x=>m[x.id]=x); docs=Object.values(m); }
     tk.all=docs.map(x=>({id:x.id,...x.data()})); tk.err=''; tk.loaded=true;
   }catch(e){ tk.err=_tkErr(e); }
-  if(route.view==='tasks') render();
+  if(route.view==='tasks'||route.view==='huddle') render();
 }
 function tkCard(t,d,showOwner){
   const em=((user&&user.email)||'').toLowerCase(), late=!!t.due&&t.type!=='routine'&&_tkDiff(d,t.due)<0;
@@ -2746,8 +2750,8 @@ function tkCard(t,d,showOwner){
 function tasksHTML(){
   const d=today(), me=_tkMe().toLowerCase(), team=canViewAllHA();
   const pend=tk.all.filter(t=>tkIsPending(t,d)), left=t=>t.due?_tkDiff(d,t.due):1e9;
-  const mine=pend.filter(t=>t.ownerKey===me);
-  const routine=mine.filter(t=>t.type==='routine'), other=mine.filter(t=>t.type!=='routine').sort((a,b)=>left(a)-left(b));
+  const mine=tkMine(tk.all,me,d);
+  const routine=mine.filter(t=>t.type==='routine'), other=mine.filter(t=>t.type!=='routine');
   const given=pend.filter(t=>t.byKey===me&&t.ownerKey!==me&&t.type!=='routine').sort((a,b)=>left(a)-left(b));
   const tab=team?tk.tab:'mine';
   let body;
@@ -2765,7 +2769,7 @@ function tasksHTML(){
     const names=EXECS.filter(n=>by[n]).concat(Object.keys(by).filter(n=>!EXECS.includes(n)));
     body=`<div class="row" style="gap:8px;margin:4px 0 12px;flex-wrap:wrap">
         <button class="btn sm" style="background:#22c55e" onclick="tkGroupShare()">${IC.wa} Group hisaab</button>
-        ${isAdmin()?`<button class="btn ghost sm" onclick="tkBulkOpen()">📥 List se bharo</button>`:''}</div>
+        ${isAdmin()?`<button class="btn ghost sm" onclick="tkSheetSync()">🔄 KRA Sheet se sync</button><button class="btn ghost sm" onclick="tkBulkOpen()">📥 List se bharo</button>`:''}</div>
       ${names.length?names.map(n=>{ const l=by[n].slice().sort((a,b)=>left(a)-left(b)), late=l.filter(t=>t.type!=='routine'&&t.due&&left(t)<0).length;
         return `<details class="card" style="padding:12px 14px;margin-bottom:9px"><summary style="display:flex;align-items:center;gap:8px;cursor:pointer;list-style:none">
           <b class="grow">${esc(n)}</b><span class="tiny">${l.length} pending${late?` · <b style="color:#b91c1c">${late} late</b>`:''}</span>
@@ -2856,6 +2860,21 @@ async function tkDelete(id){ if(!confirm('Ye kaam hata dein?')) return;
   try{ await db.collection('tasks').doc(id).delete(); toast('Hata diya'); await tkLoad(); }catch(e){ alert(_tkErr(e)); } }
 function tkWa(name){ const d=today(), list=tk.all.filter(t=>t.owner===name&&tkIsPending(t,d));
   window.open('https://wa.me/'+_waNum(TEAM_PHONES[name]||'')+'?text='+encodeURIComponent(tkPersonText(name,list,d)),'_blank'); }
+// KRA/KPI routine ka asli source = Smart Call Log Google Sheet ka "kra_tasks" tab (Code.gs syncKraTasks, har ghante bhi)
+function tkSheetSync(){ _postServer('kra_sync',{}); toast('Sheet sync shuru — 15 sec me list refresh hogi'); setTimeout(tkLoad,15000); }
+// Huddle form ke andar: aaj ke system tasks (Done + proof yahin se)
+function hudTasksHTML(){
+  if(!tk.loaded) return tk.err?`<div class="tiny" style="margin-top:12px;color:#b91c1c">${esc(tk.err)}</div>`:'';
+  const d=today(), list=tkMine(tk.all,hudMyName(),d);
+  const row=t=>`<div style="display:flex;gap:8px;align-items:center;padding:8px 0;border-top:1px solid var(--line)">
+      <div style="flex:1;min-width:0"><div style="font-size:.9rem;font-weight:600">${esc(t.title)}</div>
+        <div class="tiny">${esc(TK_TYPE[t.type]+(t.type==='routine'?' · '+(TK_FREQ[t.freq]||''):' · '+tkDueLine(t,d)))}</div></div>
+      <button class="btn sm" style="flex:none" onclick="tkDoneOpen('${esc(t.id)}')">${IC.check} Done</button></div>`;
+  return `<div class="hud-b" style="margin-top:12px"><span class="hud-lbl">✅ Aaj ke tasks · ${list.length}</span>
+    ${list.length?list.map(row).join(''):'<div class="tiny" style="padding:6px 0">Koi task baaki nahi 👍</div>'}
+    <div class="row" style="gap:8px;margin-top:8px;align-items:center"><button class="btn ghost sm" onclick="tkNewOpen()">${IC.add} Naya kaam</button>
+      <a href="#" class="tiny" onclick="openTasks();return false" style="margin-left:auto;font-weight:700;color:var(--brand)">Sab tasks ›</a></div></div>`;
+}
 function tkGroupShare(){ const d=today();
   window.open('https://wa.me/?text='+encodeURIComponent(tkGroupText(tk.all.filter(t=>tkIsPending(t,d)),d)),'_blank'); }
 // ── /TASKS ──
@@ -4772,7 +4791,7 @@ auth.onAuthStateChanged(u=>{
     setupBackHandler(); apkCheck(); logAppOpen(); engageLoad();
     const hv=(location.hash||'').replace('#','').toLowerCase();   // deep-link: #att / #huddle / #board / #wall
     if(isHuddleOnly()){ leads=[]; attLoadOffices();
-      if(hv==='att') openAtt(); else if(hv==='wall') openWall(); else if(hv==='tasks') openTasks(); else { route.view='huddle'; render(); hudLoad(); }
+      if(hv==='att') openAtt(); else if(hv==='wall') openWall(); else if(hv==='tasks') openTasks(); else { route.view='huddle'; render(); hudLoad(); tkLoad(); }
       return; }
     attLoadOffices(); teamPhonesLoad(); _pnActionSetup();
     const deepLead=_leadFromHash(); if(deepLead) window._pendingLead=deepLead;   // WhatsApp tag link (#lead=<id>)
