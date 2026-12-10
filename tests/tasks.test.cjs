@@ -106,6 +106,49 @@ test('tkReminders: only people with pending work, team order, each list sorted (
   A.deepEqual(r[1].list.map(t => t.title), ['L0', 'L1']); A.equal(r[0].late, 1); A.equal(r[1].late, 0);
 });
 
+/* ── Huddle + Tasks merge ── */
+const D = '2026-12-19';
+const mk = (o) => Object.assign({ owner: 'Luv', ownerKey: 'luv', start: '2026-12-15', status: 'open' }, o);
+test('tkDonePatch: routine entry remembers the day it was done', () => {
+  const p = c.tkDonePatch({ type: 'routine', freq: 'weekly' }, D, 'ok', '', 'Luv');
+  A.equal(p['done.2026-12-14'].date, D);
+});
+test('tkMissPatch: reason required, stored per day, task stays open', () => {
+  A.throws(() => c.tkMissPatch({ type: 'self' }, D, ' ', 'Luv'), /wajah/i);
+  const p = c.tkMissPatch({ type: 'self' }, D, 'Barish', 'Luv');
+  A.deepEqual(Object.keys(p), ['miss.' + D]); A.equal(p['miss.' + D].rm, 'Barish');
+  A.equal(c.tkIsPending(mk({ type: 'self', miss: { [D]: { rm: 'Barish' } } }), D), true);
+});
+test('tkDayStatus: done today / missed today with reason / open', () => {
+  A.equal(c.tkDayStatus(mk({ type: 'routine', freq: 'daily', done: { [D]: { proof: 'p', proofUrl: 'u', date: D } } }), D).st, 'done');
+  A.equal(c.tkDayStatus(mk({ type: 'self', status: 'done', doneDate: D, proof: 'p' }), D).proof, 'p');
+  const m = c.tkDayStatus(mk({ type: 'self', miss: { [D]: { rm: 'Barish' } } }), D); A.equal(m.st, 'notdone'); A.equal(m.rm, 'Barish');
+  A.equal(c.tkDayStatus(mk({ type: 'self' }), D).st, '');
+});
+test('tkDayList: my pending + done today; not done-earlier, not others', () => {
+  const all = [mk({ id: 'p', type: 'self', title: 'P' }),
+    mk({ id: 'dt', type: 'self', status: 'done', doneDate: D, title: 'DT' }),
+    mk({ id: 'de', type: 'self', status: 'done', doneDate: '2026-12-18', title: 'DE' }),
+    mk({ id: 'r', type: 'routine', freq: 'daily', start: '', title: 'R', done: { [D]: { proof: 'x', date: D } } }),
+    mk({ id: 'w', type: 'routine', freq: 'weekly', start: '', title: 'W', done: { '2026-12-14': { proof: 'x', date: '2026-12-15' } } }),
+    mk({ id: 'o', type: 'self', owner: 'Rupesh Ji', ownerKey: 'rupesh ji', title: 'O' })];
+  A.deepEqual(c.tkDayList(all, 'Luv', D).map(t => t.id).sort(), ['dt', 'p', 'r']);
+});
+test('tkSelfRows: trims, drops blanks and duplicates of my open tasks', () => {
+  A.deepEqual(JSON.parse(JSON.stringify(c.tkSelfRows(['  Branding meet ', '', '20 calls', 'branding  MEET', 'Naya'], [mk({ type: 'routine', title: '20 Calls' })]))),
+    ['Branding meet', 'Naya']);
+});
+test('hudMirrorTasks: task rows with status + old standup lines that are not tasks are kept', () => {
+  const list = [mk({ type: 'self', title: 'A', status: 'done', doneDate: D, proof: 'pf', proofUrl: 'u' }), mk({ type: 'self', title: 'B', miss: { [D]: { rm: 'wajah' } } }), mk({ type: 'routine', freq: 'daily', title: 'C', start: '' })];
+  const rows = JSON.parse(JSON.stringify(c.hudMirrorTasks(list, D, [{ t: 'a', st: '' }, { t: 'Saathi line', st: 'done', rm: 'x' }])));
+  A.deepEqual(rows.map(r => [r.t, r.st]), [['A', 'done'], ['B', 'notdone'], ['C', ''], ['Saathi line', 'done']]);
+  A.equal(rows[0].proofUrl, 'u'); A.equal(rows[1].rm, 'wajah');
+});
+test('hudOrphans: today standup lines (Saathi / old form) not yet tasks and not done', () => {
+  const o = c.hudOrphans([{ t: 'A' }, { t: 'New one', st: '' }, { t: 'Done one', st: 'done' }, { t: 'Part', st: 'partial' }, { t: '' }], [mk({ title: 'a' })]);
+  A.deepEqual(JSON.parse(JSON.stringify(o)), ['New one', 'Part']);
+});
+
 (async () => {
   let fail = 0;
   for (const [n, f] of tests) { try { await f(); console.log('✓', n); } catch (e) { fail++; console.log('✗', n, '\n ', e.message); } }
