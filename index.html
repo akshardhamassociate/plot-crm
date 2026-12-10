@@ -733,7 +733,7 @@ const CLOUDINARY = { cloud:'dlcxawjii', preset:'plot_crm_unsigned' };   // owner
 const VAPID = 'BOVxp8fAyBpN93x_Wf25euE8gUp6KtyjaqpNAAh7LdgDmW0dHUFOQOQQvbsqrMqsDemRTi4vBqgRTGiI6mlKWow';
 let messaging = null; try{ messaging = firebase.messaging(); }catch(_){}
 let swReg = null;
-const EXECS = ['Rupesh Ji','Kamana ji','Sunil Meghwal Ji','Sunil Pankaj Ji','Leeladhar ji','Krishan Ji','Raghavendra Ji','Shaffat Ji','Rahul','Bhavesh','Luv','Rashid Ji','Ankush Mehra'];   // executives — dropdown me pehle se dikhenge
+const EXECS = ['Rupesh Ji','Kamana ji','Sunil Meghwal Ji','Sunil Pankaj Ji','Leeladhar ji','Krishan Ji','Raghavendra Ji','Shaffat Ji','Bhavesh','Luv','Rashid Ji','Ankush Mehra'];   // executives — dropdown me pehle se dikhenge
 const NOTIFY_URL = 'https://plot-crm-notify.vercel.app/api/notify';   // instant-notification server (Vercel) — deploy ke baad apni URL daalna
 const AUDIT_URL  = 'https://script.google.com/macros/s/AKfycbzg03zxLfHawG5NG4fK4bkOd7kZAdKz9lJS2t-UkAhVFc-9xsEADcLWQGpOo-dZtPiV/exec';   // Smart Call Log ka Apps Script /exec URL (calllog wala same). Khaali = recording auto-audit OFF.
 
@@ -2351,7 +2351,9 @@ try{
 const ADMIN_EMAILS = ['krishan.sr1974@gmail.com','trainer.akshardham@gmail.com','bhaveshakd3@gmail.com'];        // sir + backup admin (Lov) + Bhavesh — board + feedback + office location
 const isAdmin = () => !!(user && ADMIN_EMAILS.includes((user.email||'').toLowerCase()));
 // huddle-only logins: SIRF Huddle dikhega, CRM (leads/board) nahi. (Firebase rules bhi inhe leads se rokti hain.)
-const HUDDLE_ONLY_EMAILS = ['akdpankaj@gmail.com','techakshardham@gmail.com'];   // Bhavesh ab admin — huddle-only se hataya
+const HUDDLE_ONLY_EMAILS = ['techakshardham@gmail.com'];   // Bhavesh ab admin — huddle-only se hataya
+// Job chhod chuke log — login hote hi bahar (asli band: Firebase Console → Authentication → user Disable)
+const LEFT_EMAILS = ['akdpankaj@gmail.com'];   // Rahul (Dec 2026)
 // Ye log normal user hain PAR Huddle + Attendance me SABKA dekh sakte hain (reporting ke liye) — office set nahi
 const HA_VIEW_ALL_EMAILS = ['telecaller1.akd@gmail.com'];   // Kamana ji
 const canViewAllHA = () => isAdmin() || !!(user && HA_VIEW_ALL_EMAILS.includes((user.email||'').toLowerCase()));
@@ -2362,7 +2364,6 @@ const isHuddleOnly = () => !!(user && HUDDLE_ONLY_EMAILS.includes((user.email||'
 const NAME_BY_EMAIL = {
   'krishan.sr1974@gmail.com':'Krishan Ji',
   'techakshardham@gmail.com':'Shaffat Ji',
-  'akdpankaj@gmail.com':'Rahul',
   'bhaveshakd3@gmail.com':'Bhavesh',
   'shanu.akshardham@gmail.com':'Rashid Ji',  // CRM + Huddle dono (huddle-only NAHI)
   'trainer.akshardham@gmail.com':'Luv',      // Lov — backup admin
@@ -3062,7 +3063,7 @@ function tkGroupShare(){ const d=today();
 // ── ATTENDANCE ────────────────────────────────────────────────────────────────
 const OFFICES = [ {id:'kota',name:'Kota'}, {id:'jhalawar',name:'Jhalawar'}, {id:'khanpur',name:'Khanpur'}, {id:'sarola',name:'Sarola'} ];   // Sarola = Tejas Vihar project office
 const OFFICE_STAFF = {   // kaun employee kis office me (attendance roster). Punch-in kisi bhi office se ho sakta hai — ye sirf board ka group hai.
-  kota:['Rahul','Luv','Sunil Pankaj Ji','Krishan Ji','Kamana ji','Rashid Ji','Shaffat Ji','Bhavesh'],
+  kota:['Luv','Sunil Pankaj Ji','Krishan Ji','Kamana ji','Rashid Ji','Shaffat Ji','Bhavesh'],
   jhalawar:['Sunil Meghwal Ji','Raghavendra Ji'],
   khanpur:['Rupesh Ji','Leeladhar ji'],
   sarola:['Ankush Mehra']   // kabhi Khanpur/Kota bhi — wahan se bhi punch ho jaayega
@@ -4976,6 +4977,7 @@ document.addEventListener('visibilitychange',()=>{ document.hidden?_onHide():_on
 document.addEventListener('pause',_onHide); document.addEventListener('resume',_onShow);   // Capacitor (APK) events
 
 auth.onAuthStateChanged(u=>{
+  if(u && LEFT_EMAILS.includes((u.email||'').toLowerCase())){ alert('Ye account band kar diya gaya hai.'); auth.signOut(); return; }
   user=u;
   if(u){
     setupBackHandler(); apkCheck(); logAppOpen(); engageLoad();

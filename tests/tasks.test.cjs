@@ -199,6 +199,13 @@ test('tkAdd keeps other modals open (Saathi chat) — closes only its own form',
   A.ok(!src.includes("document.querySelector('.modal-bg')"), 'must not close any modal blindly');
 });
 
+test('left employee (Rahul) gone from team lists and blocked at login', () => {
+  A.ok(!/'Rahul'/.test(html), 'Rahul still in a team list');
+  const h = html.slice(html.indexOf('auth.onAuthStateChanged(u=>{'), html.indexOf('auth.onAuthStateChanged(u=>{') + 200);
+  A.match(h, /LEFT_EMAILS\.includes[\s\S]*signOut/);
+  A.match(html, /LEFT_EMAILS = \['akdpankaj@gmail\.com'\]/);
+});
+
 (async () => {
   let fail = 0;
   for (const [n, f] of tests) { try { await f(); console.log('✓', n); } catch (e) { fail++; console.log('✗', n, '\n ', e.message); } }

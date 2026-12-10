@@ -1344,7 +1344,7 @@ function saveWork_(ss, rec) {
 var KRA_SHEET = 'kra_tasks';
 var KRA_COLS = ['Naam', 'Frequency', 'Kaam', 'Active', 'Shuru', 'Sync status'];
 // ⚠ index.html ke EXECS jaisa hi rakho (test isko check karta hai)
-var KRA_NAMES = ['Rupesh Ji','Kamana ji','Sunil Meghwal Ji','Sunil Pankaj Ji','Leeladhar ji','Krishan Ji','Raghavendra Ji','Shaffat Ji','Rahul','Bhavesh','Luv','Rashid Ji','Ankush Mehra'];
+var KRA_NAMES = ['Rupesh Ji','Kamana ji','Sunil Meghwal Ji','Sunil Pankaj Ji','Leeladhar ji','Krishan Ji','Raghavendra Ji','Shaffat Ji','Bhavesh','Luv','Rashid Ji','Ankush Mehra'];
 var KRA_ADMINS = ['krishan.sr1974@gmail.com', 'trainer.akshardham@gmail.com', 'bhaveshakd3@gmail.com'];
 var KRA_FREQ = { daily:'daily', roz:'daily', rozana:'daily', din:'daily', 'रोज़':'daily', 'रोज':'daily', 'दैनिक':'daily',
   weekly:'weekly', hafta:'weekly', saptahik:'weekly', 'हफ्ता':'weekly', 'हफ़्ता':'weekly', 'साप्ताहिक':'weekly',
