@@ -205,6 +205,8 @@ console.log('gateway tests OK');
  const all=[...c.N.men,...c.N.women,...c.N.kids];
  ['रमेश','मोहन','सुरेश','राजेश','महेश','दिनेश','सुनील','राम','श्याम','गीता','सीता'].forEach(n=>A.ok(!all.includes(n),'no common name '+n));
  A.equal(new Set(all).size,all.length,'no duplicate names');
+ ['धन्नालाल','धापू','रामप्यारी','गिरधारी','केसरीमल','भैरव','हुकमचंद','भंवरी'].forEach(n=>A.ok(!all.includes(n),'modern names only, not '+n));
+ ['रूपेश','कामना','पंकज','लीलाधर','कृष्ण','राघवेंद्र','भावेश','राशिद','अंकुश','राहुल'].forEach(n=>A.ok(!all.includes(n),'no team-member name '+n));
  const p=c.pick(); A.equal(p.men.length,3); A.equal(p.women.length,2); A.equal(p.kids.length,2);
  const m=/NAMES for this story — use only these: men (.+); women (.+); children (.+)\./.exec(s); A.ok(m,'names line');
  m[1].split(', ').forEach(n=>A.ok(c.N.men.includes(n),'man '+n)); m[3].split(', ').forEach(n=>A.ok(c.N.kids.includes(n),'kid '+n));
