@@ -224,6 +224,38 @@ test('video prompt asks NotebookLM to keep the purpose line, moral and CTA', () 
   const p = ctx()._storyVideoPrompt({ audience: 'customer' }); A.ok(p.includes('uddeshya') && p.includes('seekh') && p.includes('CTA'));
 });
 
+/* ── Colony ↔ shehar ki galti + kisne banayi ── */
+test('STORY_PLACES: same list in app and AI Gateway', () => {
+  const gs = fs.readFileSync(path.join(__dirname, '..', 'ai-gateway', 'Code.gs'), 'utf8');
+  const g = {}; vm.createContext(g); vm.runInContext(gs.slice(gs.indexOf('const STORY_PLACES'), gs.indexOf('];', gs.indexOf('const STORY_PLACES')) + 2) + ';this.P=STORY_PLACES;', g);
+  const c = ctx(); vm.runInContext('this.P=STORY_PLACES', c);
+  A.deepEqual(JSON.parse(JSON.stringify(c.P)), JSON.parse(JSON.stringify(g.P)));
+  const tv = c.P.find(x => x.colony === 'Tejas Vihar'), vr = c.P.find(x => x.colony === 'Vinayak Residency');
+  A.equal(tv.town, 'Sarola'); A.equal(vr.town, 'Jhalawar');
+});
+test('storyPlaceWarn: colony next to the wrong town is flagged, right town is fine', () => {
+  const c = ctx(), w = t => JSON.parse(JSON.stringify(c.storyPlaceWarn(t)));
+  A.equal(w('गौरव ने तेजस विहार, झालावाड़ में प्लॉट लिया').length, 1);
+  A.match(w('गौरव ने तेजस विहार, झालावाड़ में प्लॉट लिया')[0], /Sarola/);
+  A.equal(w('झालावाड़ की तेजस विहार कॉलोनी').length, 1, 'town before colony');
+  A.equal(w('Tejas Vihar in Jhalawar').length, 1, 'English too');
+  A.deepEqual(w('विनायक रेजीडेंसी, झालावाड़ में सुंदर प्लॉट। सरोला के तेजस विहार में भी।'), []);
+  A.deepEqual(w(''), []);
+});
+test('_storyPayload: sends the chosen colony only when it is one of ours', () => {
+  const c = ctx();
+  A.equal(c._storyPayload({ audience: 'customer', situation: 's', goal: 'g', colony: 'Tejas Vihar' }, [], []).colony, 'Tejas Vihar');
+  A.equal(c._storyPayload({ audience: 'customer', situation: 's', goal: 'g', colony: '' }, [], []).colony, undefined);
+});
+test('storyMaker + storyByPerson: who made stories — everyone listed, 0 too', () => {
+  const c = ctx();
+  A.equal(c.storyMaker({ createdByName: 'Luv', createdBy: 'x@y' }), 'Luv');
+  A.equal(c.storyMaker({ createdBy: 'bhaveshakd3@gmail.com' }), 'Bhavesh');
+  A.equal(c.storyMaker({ createdBy: 'akd.raghav@gmail.com' }), 'akd.raghav');
+  const r = JSON.parse(JSON.stringify(c.storyByPerson([{ createdByName: 'Luv' }, { createdByName: 'Luv' }, { createdBy: 'bhaveshakd3@gmail.com' }], ['Luv', 'Bhavesh', 'Rupesh Ji'])));
+  A.deepEqual(r, [['Luv', 2], ['Bhavesh', 1], ['Rupesh Ji', 0]]);
+});
+
 (async () => {
   let fail = 0;
   for (const [n, f] of tests) { try { await f(); console.log('ok  ', n); } catch (e) { fail++; console.log('FAIL', n, '\n     ', e.message); } }

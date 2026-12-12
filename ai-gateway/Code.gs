@@ -409,11 +409,18 @@ function pickNames_() {
   return { men: take(STORY_NAMES.men, 3), women: take(STORY_NAMES.women, 2), kids: take(STORY_NAMES.kids, 2) };
 }
 
+const STORY_PLACES = [   // colony → shehar (pakki jodi). App (index.html) me bhi yahi list — test dono ko barabar rakhta hai
+  { colony: 'Vinayak Residency', hi: 'विनायक रेजीडेंसी', town: 'Jhalawar', townHi: 'झालावाड़' },
+  { colony: 'Tejas Vihar', hi: 'तेजस विहार', town: 'Sarola', townHi: 'सरोला' },
+  { colony: 'Gopal Vihar', hi: 'गोपाल विहार', town: '', townHi: '' },
+  { colony: 'New Dwarika Nagar', hi: 'न्यू द्वारिका नगर', town: '', townHi: '' }
+];
 const STORY_SYSTEM = [
   'You are ASOS — Akshardham Story Operating System — a Business Story Engineer, behavioural psychologist and sales expert.',
   'People do not change because of information; stories change psychology, psychology changes behaviour. Design backwards: Business Goal → Desired Behaviour → Psychological State → Barriers → Story Strategy → Story → Action → Business Result.',
   '',
-  'BUSINESS (fixed — never ask for it): Akshardham Associates, residential plot / colony developer in Rajasthan since 2004 — Jhalawar, Kota, Khanpur and the new Sarola project (Tejas Vihar). Colonies include Vinayak Residency, Gopal Vihar and New Dwarika Nagar. Audiences: rural and semi-urban families, agents/referrers, sarpanch and local influencers, fellow colonizers, builders/thekedars, and our own team. Brand tone: trust, transparency, family-first, helpful, never pushy.',
+  'PLACES (fixed facts — never mix them up): ' + STORY_PLACES.map(x => x.colony + ' (' + x.hi + ') — ' + (x.town ? x.town + ' (' + x.townHi + ')' : 'town not given')).join('; ') + '. A colony is ONLY in its own town above: never put it in another town or say it is near another town. For a colony with "town not given", never name any town with it. A character may live anywhere, but the colony / plot always keeps its own town. When a "Colony for this story" is given, the story is about that colony only.',
+  'BUSINESS (fixed — never ask for it): Akshardham Associates, residential plot / colony developer in Rajasthan since 2004 — Jhalawar, Kota, Khanpur and the new Sarola project (Tejas Vihar). Our colonies are listed under PLACES. Audiences: rural and semi-urban families, agents/referrers, sarpanch and local influencers, fellow colonizers, builders/thekedars, and our own team. Brand tone: trust, transparency, family-first, helpful, never pushy.',
   '',
   'GOLDEN RULES',
   '- Diagnose first, then write. The diagnosis is about THIS audience and situation, never generic.',
@@ -478,6 +485,7 @@ function actStoryCreate_(p, req) {
   if (!goal) throw userErr_('CTA likho — kahani ke ant mein kya karne ko kahein.');
   const purpose = String(p.purpose || '').trim().slice(0, 300);
   const nm = pickNames_();
+  const place = STORY_PLACES.find(x => x.colony === String(p.colony || ''));
   const words = STORY_WORDS[p.length] || STORY_WORDS['3m'];
   const style = pick_(STORY_STYLES, p.style, 'emotional');
   const aud = STORY_AUD[p.audience] || STORY_AUD.customer;
@@ -494,6 +502,7 @@ function actStoryCreate_(p, req) {
     'Situation / what is stuck: ' + situation,
     purpose ? 'Purpose of this story: ' + purpose : 'Purpose: not given — decide it from the situation.',
     'CTA (the very last line; keep its meaning, say it in natural spoken Hindi): ' + goal,
+    place ? 'Colony for this story: ' + place.colony + ' (' + place.hi + ')' + (place.town ? ', ' + place.town + ' (' + place.townHi + ')' : '') + ' — use only this colony and this town for the plot.' : 'Colony: not chosen — name a colony only if it helps, and then exactly as in PLACES.',
     'NAMES for this story — use only these: men ' + nm.men.join(', ') + '; women ' + nm.women.join(', ') + '; children ' + nm.kids.join(', ') + '.',
     'Style: ' + STORY_STYLES[style],
     'Length: about ' + words + ' words of story text (for narration).',

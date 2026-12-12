@@ -4085,7 +4085,24 @@ const STORY_ST = { draft:['✏️ Draft','#475569','#eef2f7'], review:['🕒 Rev
 const STORY_CTA = { customer:'Aaj hi Akshardham ko call karke site visit book kijiye', agent:'Aaj hi Akshardham ko call karke saath kaam shuru kijiye',
   colonizer:'Ek baar Akshardham ke saath baith kar baat kijiye', sarpanch:'Gaon ke parivaron ko Akshardham ki site dikhane laaiye',
   team:'Aaj se hi ye aadat apnaiye', vendor:'Aaj hi Akshardham se sampark karke kaam ki baat kijiye' };
-const story = { tab:'make', list:[], loaded:false, err:'', form:{ audience:'customer', length:'3m', style:'emotional', purpose:'', situation:'', goal:STORY_CTA.customer, incident:'', draft:'' }, res:null, editId:null, busy:false, genErr:'' };
+const STORY_PLACES = [   // colony → shehar (pakki jodi). AI Gateway (ai-gateway/Code.gs) me bhi yahi list — test dono ko barabar rakhta hai
+  { colony: 'Vinayak Residency', hi: 'विनायक रेजीडेंसी', town: 'Jhalawar', townHi: 'झालावाड़' },
+  { colony: 'Tejas Vihar', hi: 'तेजस विहार', town: 'Sarola', townHi: 'सरोला' },
+  { colony: 'Gopal Vihar', hi: 'गोपाल विहार', town: '', townHi: '' },
+  { colony: 'New Dwarika Nagar', hi: 'न्यू द्वारिका नगर', town: '', townHi: '' }
+];
+const STORY_TOWNS = [['Jhalawar','झालावाड़'],['Kota','कोटा'],['Khanpur','खानपुर'],['Sarola','सरोला']];
+// kahani me colony ke 20 akshar aage-peeche galat shehar likha ho to chetavni (review karne wale ke liye — text khud nahi badalte)
+function storyPlaceWarn(text){ const t=String(text||''), out=[];
+  STORY_PLACES.forEach(p=>{ if(!p.town) return; [p.colony.split(' ')[0], p.hi.split(' ')[0]].forEach(k=>{ for(let i=t.indexOf(k); i>=0; i=t.indexOf(k,i+1)){
+    const win=t.slice(Math.max(0,i-20), i+p.colony.length+20);
+    STORY_TOWNS.forEach(([en,hi])=>{ if(en!==p.town && (win.includes(en)||win.includes(hi))){ const m=p.colony+' ke saath '+en+' likha hai — '+p.colony+' to '+p.town+' me hai'; if(!out.includes(m)) out.push(m); } }); } }); });
+  return out; }
+const _stWarnHTML = t => { const w=storyPlaceWarn(t); return w.length?`<div class="card" style="padding:10px 12px;margin:8px 0;background:#fef2f2;border-color:#fecaca;color:#991b1b;font-size:.8rem">⚠ <b>Jagah check karo:</b><br>${w.map(esc).join('<br>')}</div>`:''; };
+// kisne banayi — naam, warna team list se, warna email ka pehla hissa
+function storyMaker(s){ return s.createdByName || NAME_BY_EMAIL[s.createdBy] || String(s.createdBy||'').split('@')[0] || '?'; }
+function storyByPerson(list,names){ const m=new Map(names.map(n=>[n,0])); (list||[]).forEach(s=>{ const k=storyMaker(s); m.set(k,(m.get(k)||0)+1); }); return [...m.entries()]; }
+const story = { tab:'make', list:[], loaded:false, err:'', who:'', form:{ audience:'customer', length:'3m', style:'emotional', purpose:'', situation:'', goal:STORY_CTA.customer, incident:'', draft:'', colony:'' }, res:null, editId:null, busy:false, genErr:'' };
 const _stLab = (arr,k) => ((arr.find(x=>x[0]===k)||[,''])[1]);
 
 function _storyValidate(f){
@@ -4098,6 +4115,7 @@ function _storyPayload(f, favs, tags){
   const inc = String(f.incident||'').trim(); if(inc) p.incident = inc;
   const pur = String(f.purpose||'').trim(); if(pur) p.purpose = pur;
   const dr = String(f.draft||'').trim(); if(dr) p.draft = dr;
+  if(STORY_PLACES.some(x=>x.colony===f.colony)) p.colony = f.colony;
   if((tags||[]).length) p.knownTags = tags.slice(0,40);
   p.favorites = (favs||[]).slice(0,3).map(x=>({ title:String(x.title||'').slice(0,120), text:String(x.text||'').slice(0,1200) }));
   return p;
@@ -4107,7 +4125,7 @@ function _storyErr(e){
   return (e && e.message) || String(e||'Kuch gadbad hui');
 }
 function _storyForm(){   // DOM se form padho (chip dabane pe likha hua na mite)
-  ['purpose','situation','goal','incident','draft'].forEach(k=>{ const el=document.getElementById('st_'+k); if(el && 'value' in el) story.form[k]=el.value; });
+  ['purpose','situation','goal','incident','draft','colony'].forEach(k=>{ const el=document.getElementById('st_'+k); if(el && 'value' in el) story.form[k]=el.value; });
   return Object.assign({}, story.form);
 }
 function _stPick(k, v){ _storyForm();
@@ -4145,7 +4163,7 @@ function _storyOtherStyle(){
 }
 function _storyResHTML(r){
   const d = r.diagnosis || {};
-  return `<div class="card" style="padding:14px;margin-top:12px;background:linear-gradient(180deg,#f5f3ff,#fff);border-color:#ddd6fe">
+  return _stWarnHTML(r.story) + `<div class="card" style="padding:14px;margin-top:12px;background:linear-gradient(180deg,#f5f3ff,#fff);border-color:#ddd6fe">
       <div class="tiny" style="font-weight:800;color:#5b21b6;margin-bottom:6px">🧭 ASOS diagnosis</div>
       <div class="tiny" style="line-height:1.7;color:var(--ink)">🧠 <b>Abhi soch:</b> ${esc(d.current||'—')}<br>🎯 <b>Kahan tak le jaana hai:</b> ${esc(d.desired||'—')}<br>🚧 <b>Rukawat:</b> ${esc(d.barrier||'—')}<br>📚 <b>Kahani ka tareeka:</b> ${esc(d.strategy||'—')}</div>
       <details style="margin-top:8px"><summary class="tiny" style="font-weight:800;color:#5b21b6;cursor:pointer">✍️ Diagnosis sudhaaro</summary>
@@ -4196,7 +4214,7 @@ function _stPill(s){ const x = STORY_ST[s.status]||STORY_ST.draft; return `<span
 function _stCard(s){
   return `<div class="card" style="padding:12px 14px;margin-bottom:10px;cursor:pointer" onclick="openStory('${esc(s.id)}')">
     <div class="row" style="justify-content:space-between;gap:8px;align-items:flex-start"><b style="min-width:0">${s.fav?'⭐ ':''}${esc(s.title||'Kahani')}</b>${_stPill(s)}</div>
-    <div class="tiny" style="margin-top:4px">${esc(_stLab(STORY_AUD,s.audience))} · ${esc(_stLab(STORY_LEN,s.length))} · ${esc(s.createdByName||(s.createdBy||'').split('@')[0])}${s.ts?' · '+fmtDate(new Date(s.ts).toISOString().slice(0,10)):''}</div>
+    <div class="tiny" style="margin-top:4px">${esc(_stLab(STORY_AUD,s.audience))} · ${esc(_stLab(STORY_LEN,s.length))} · ✍️ <b>${esc(storyMaker(s))}</b>${s.videoByName?' · 🎬 '+esc(s.videoByName):''}${s.ts?' · '+fmtDate(new Date(s.ts).toISOString().slice(0,10)):''}</div>
     ${s.summary?`<div class="tiny" style="margin-top:4px;color:var(--ink)">${esc(s.summary)}</div>`:''}
   </div>`;
 }
@@ -4211,6 +4229,7 @@ function storiesHTML(){
         <div class="field"><label>1. Kahani ka purpose (ek line)</label><input id="st_purpose" value="${esc(f.purpose)}" oninput="story.form.purpose=this.value" placeholder="Jaise: taalne ki aadat chhudana · bharosa jagana"></div>
         <div class="field"><label>2. Situation — kya atka hai?</label><textarea id="st_situation" rows="3" oninput="story.form.situation=this.value" placeholder="Jaise: log site dekhne nahi aa rahe · customer daam pe confuse hai">${esc(f.situation)}</textarea></div>
         <div class="field"><label>3. CTA — kahani ke ant mein kya karne ko kahein?</label><input id="st_goal" value="${esc(f.goal)}" oninput="story.form.goal=this.value" placeholder="Jaise: site visit pe aaye · humse jude"></div>
+        <div class="field"><label>Colony (optional) — kahani kis project ki hai?</label><select id="st_colony" onchange="story.form.colony=this.value"><option value="">— koi khaas nahi —</option>${STORY_PLACES.map(p=>`<option value="${esc(p.colony)}" ${f.colony===p.colony?'selected':''}>${esc(p.colony)}${p.town?' — '+esc(p.town):''}</option>`).join('')}</select></div>
         <label>Kitni lambi?</label>${chips('length', STORY_LEN)}
         <label>Style</label>${chips('style', STORY_STYLE, '30%')}
         <details ${f.incident?'open':''}><summary class="tiny" style="font-weight:800;color:var(--brand);cursor:pointer;margin-bottom:8px">＋ Sachchi ghatna (optional)</summary>
@@ -4222,10 +4241,11 @@ function storiesHTML(){
       </div>
       <div id="st_res">${story.busy?'<div class="card" style="height:160px;margin-top:12px;opacity:.55;background:#eef0f6"></div>':(story.res?_storyResHTML(story.res):'')}</div>`;
   } else {
-    const list = story.tab==='list' ? story.list : story.tab==='fav' ? story.list.filter(s=>s.fav) : _storyLib(story.list, story.q||'');
+    const list = story.tab==='list' ? story.list.filter(s=>!story.who||storyMaker(s)===story.who) : story.tab==='fav' ? story.list.filter(s=>s.fav) : _storyLib(story.list, story.q||'');
     body = (story.err?`<div class="card" style="padding:12px;background:#fef2f2;border-color:#fecaca;color:#991b1b">${esc(story.err)}</div>`:'') +
       (story.tab==='lib'?`<input id="st_q" placeholder="🔎 Khojo — jaise referrer, site visit" value="${esc(story.q||'')}" style="margin-bottom:10px" oninput="story.q=this.value;_stLibRender()">`:'') +
       (story.tab==='lib'?`<div class="scroll-x" style="display:flex;gap:6px;margin-bottom:10px">${_storyTagCounts(_storyLib(story.list,'')).slice(0,15).map(([t,n])=>`<span class="chip ${(story.q||'').toLowerCase()===t.toLowerCase()?'on':''}" style="white-space:nowrap" data-t="${esc(t)}" onclick="_stTag(this.dataset.t)">#${esc(t)} ${n}</span>`).join('')}</div>`:'') +
+      (story.tab==='list'&&story.loaded?`<div class="tiny" style="font-weight:800;margin-bottom:6px">Kisne kitni kahani banayi (tap = sirf unki)</div><div class="scroll-x" style="display:flex;gap:6px;margin-bottom:10px">${storyByPerson(story.list,EXECS).map(([n,c])=>`<span class="chip ${story.who===n?'on':''}" style="white-space:nowrap;cursor:pointer;${c?'':'color:#b91c1c'}" onclick="story.who=story.who==='${esc(n)}'?'':'${esc(n)}';render()">${esc(n)} ${c}</span>`).join('')}</div>`:'') +
       `<div id="st_list">${_stListHTML(list)}</div>`;
   }
   return `<div class="main-inner">
@@ -4276,7 +4296,8 @@ function openStory(id){
   const me = _meEmail(), adm = isAdmin(), can = a => _storyCan(a, s, me, adm), d = s.diagnosis||{};
   const team = Object.entries(NAME_BY_EMAIL);
   modal(`<h2 style="margin-bottom:4px">${s.fav?'⭐ ':''}${esc(s.title||'Kahani')}</h2>
-    <div class="msub">${_stPill(s)} · ${esc(_stLab(STORY_AUD,s.audience))} · ${esc(_stLab(STORY_LEN,s.length))} · ${esc(s.createdByName||(s.createdBy||'').split('@')[0])}</div>
+    <div class="msub">${_stPill(s)} · ${esc(_stLab(STORY_AUD,s.audience))} · ${esc(_stLab(STORY_LEN,s.length))} · ✍️ ${esc(storyMaker(s))}${s.videoByName?' · 🎬 '+esc(s.videoByName):''}</div>
+    ${_stWarnHTML(s.text)}
     ${s.situation?`<div class="tiny" style="margin-bottom:8px">${s.purpose?`<b>Purpose:</b> ${esc(s.purpose)}<br>`:''}<b>Situation:</b> ${esc(s.situation)}<br><b>CTA:</b> ${esc(s.goal||'')}</div>`:''}
     ${(d.current||d.barrier)?`<details style="margin-bottom:8px"><summary class="tiny" style="font-weight:800;color:#5b21b6;cursor:pointer">🧭 ASOS diagnosis</summary><div class="tiny" style="line-height:1.7;margin-top:4px">🧠 ${esc(d.current||'')}<br>🎯 ${esc(d.desired||'')}<br>🚧 ${esc(d.barrier||'')}<br>📚 ${esc(d.strategy||'')}</div></details>`:''}
     ${can('edit')
@@ -4383,6 +4404,7 @@ function _storyShare(id){
 function _stLibCard(s){
   return `<div class="card" style="padding:12px 14px;margin-bottom:10px">
     <b>${s.fav?'⭐ ':''}${esc(s.title||'Kahani')}</b>
+    <div class="tiny" style="margin-top:2px">✍️ ${esc(storyMaker(s))}${s.videoByName?' · 🎬 Video: '+esc(s.videoByName):''}</div>
     ${s.summary?`<div class="tiny" style="margin-top:4px;color:var(--ink)">${esc(s.summary)}</div>`:''}
     ${(s.tags||[]).length?`<div class="tiny" style="margin-top:4px">${s.tags.map(t=>'#'+esc(t)).join(' ')}</div>`:''}
     <div class="row" style="gap:8px;margin-top:10px">

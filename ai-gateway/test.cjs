@@ -180,7 +180,7 @@ console.log('gateway tests OK');
 // ── 25 story principles: poori list, sahi ginti, aur likhne ke baad khud jaanch ──
 {
  const src25=fs.readFileSync(require('path').join(__dirname,'Code.gs'),'utf8'), c={}; vm.createContext(c);
- vm.runInContext(src25.slice(src25.indexOf('const STORY_SYSTEM'),src25.indexOf('function actStoryCreate_'))+';this.S=STORY_SYSTEM;',c);
+ vm.runInContext(src25.slice(src25.indexOf('const STORY_PLACES'),src25.indexOf('function actStoryCreate_'))+';this.S=STORY_SYSTEM;',c);
  const nums=[...c.S.matchAll(/^(\d+)\. /gm)].map(m=>+m[1]);
  A.equal(nums.join(),Array.from({length:33},(_,i)=>i+1).join(),'1..33 in order');
  ['ENDING FIRST','OPPOSITE START','BUT / THEREFORE','STAKES','NO LUCKY RESCUE','SAME WORRY','SELF-CHECK','UNDER 150 WORDS'].forEach(k=>A.ok(c.S.includes(k),k));
@@ -210,5 +210,11 @@ console.log('gateway tests OK');
  const p=c.pick(); A.equal(p.men.length,3); A.equal(p.women.length,2); A.equal(p.kids.length,2);
  const m=/NAMES for this story — use only these: men (.+); women (.+); children (.+)\./.exec(s); A.ok(m,'names line');
  m[1].split(', ').forEach(n=>A.ok(c.N.men.includes(n),'man '+n)); m[3].split(', ').forEach(n=>A.ok(c.N.kids.includes(n),'kid '+n));
+ const pl=sysOf({});
+ A.ok(pl.includes('Vinayak Residency (विनायक रेजीडेंसी) — Jhalawar (झालावाड़)'),'places table');
+ A.ok(pl.includes('Tejas Vihar (तेजस विहार) — Sarola (सरोला)'),'tejas in sarola');
+ A.ok(!/Colonies include/.test(pl),'old loose colony list gone');
+ A.ok(sysOf({colony:'Tejas Vihar'}).includes('Colony for this story: Tejas Vihar (तेजस विहार), Sarola (सरोला)'),'chosen colony with its town');
+ A.ok(!sysOf({colony:'Fake Nagar'}).includes('Colony for this story: '),'unknown colony ignored');
  console.log('meeting-3 story tests OK');
 }
