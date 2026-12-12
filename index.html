@@ -4100,7 +4100,7 @@ function storyPlaceWarn(text){ const t=String(text||''), out=[];
   return out; }
 const _stWarnHTML = t => { const w=storyPlaceWarn(t); return w.length?`<div class="card" style="padding:10px 12px;margin:8px 0;background:#fef2f2;border-color:#fecaca;color:#991b1b;font-size:.8rem">⚠ <b>Jagah check karo:</b><br>${w.map(esc).join('<br>')}</div>`:''; };
 // kisne banayi — naam, warna team list se, warna email ka pehla hissa
-function storyMaker(s){ return s.createdByName || NAME_BY_EMAIL[s.createdBy] || String(s.createdBy||'').split('@')[0] || '?'; }
+function storyMaker(s){ return s.createdByName || NAME_BY_EMAIL[s.createdBy] || String(s.createdBy||'').split('@')[0] || 'Purani (naam nahi)'; }
 function storyByPerson(list,names){ const m=new Map(names.map(n=>[n,0])); (list||[]).forEach(s=>{ const k=storyMaker(s); m.set(k,(m.get(k)||0)+1); }); return [...m.entries()]; }
 const story = { tab:'make', list:[], loaded:false, err:'', who:'', form:{ audience:'customer', length:'3m', style:'emotional', purpose:'', situation:'', goal:STORY_CTA.customer, incident:'', draft:'', colony:'' }, res:null, editId:null, busy:false, genErr:'' };
 const _stLab = (arr,k) => ((arr.find(x=>x[0]===k)||[,''])[1]);
@@ -4191,7 +4191,7 @@ async function _storySave(status){
   const doc = { title: title.trim(), text, diagnosis: r.diagnosis||{}, summary: r.summary||'', tags: r.tags||[],
     audience: f.audience||'', purpose: f.purpose||'', situation: f.situation||'', goal: f.goal||'', length: f.length||'', style: f.style||'', incident: f.incident||'',
     status, ts: Date.now() };
-  if(!story.editId){ Object.assign(doc, { createdBy:(user&&user.email)||'', createdByName: hudMyName()||'', createdAt: Date.now(), fav:false }); }
+  Object.assign(doc, { createdBy:(user&&user.email)||'', createdByName: hudMyName()||'', createdAt: Date.now(), fav:false });   // _storySave sirf nayi kahani save karta hai (editId = generate ki di hui id) — isliye naam hamesha
   story.saving = true;
   try{
     await db.collection('stories').doc(id).set(doc, { merge:true });

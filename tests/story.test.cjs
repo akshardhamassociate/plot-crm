@@ -258,6 +258,16 @@ test('storyMaker + storyByPerson: who made stories — everyone listed, 0 too', 
   A.deepEqual(r, [['Luv', 2], ['Bhavesh', 1], ['Rupesh Ji', 0]]);
 });
 
+test('_storySave: a new story always records who made it (even with the anti-duplicate id)', async () => {
+  const saved = [];
+  const db = { collection: () => ({ doc: id => ({ set: async (d) => saved.push([id, d]) }), orderBy: () => ({ limit: () => ({ get: async () => ({ docs: [] }) }) }) }) };
+  const c = ctx({ db, alert: m => { throw new Error(m); } });
+  vm.runInContext("story.res={title:'T',story:'S',form:{audience:'customer'}}; story.editId='u9';", c);
+  await c._storySave('review');
+  A.equal(saved.length, 1); A.equal(saved[0][0], 'u9');
+  A.equal(saved[0][1].createdBy, 'rupesh@x.com'); A.equal(saved[0][1].createdByName, 'Rupesh'); A.ok(saved[0][1].createdAt > 0);
+});
+
 (async () => {
   let fail = 0;
   for (const [n, f] of tests) { try { await f(); console.log('ok  ', n); } catch (e) { fail++; console.log('FAIL', n, '\n     ', e.message); } }
