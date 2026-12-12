@@ -2449,6 +2449,21 @@ function attShareReport(){
   const text='📋 *Attendance — '+dt+'*\n'+present+'/'+total+' present\n\n'+lines.join('\n')+'\n\n🙏 Jinhone attendance nahi lagayi, kripya abhi app me Punch In kar lein.\n\n📲 Attendance kholein: https://akshardhamassociate.github.io/plot-crm/#att';
   shareReport('Attendance — '+dt, present+'/'+total+' present', rows, text);
 }
+// Huddle nahi bharne wale — laal card + group / har bande ka WhatsApp
+function _hudDef(){ const off=n=>new Date(hud.date+'T00:00:00Z').getUTCDay()===0||isHoliday(hud.date)||(hud.att||[]).some(a=>(a.nameKey||'')===n.toLowerCase()&&a.leave&&!a.inTime);
+  return hudDefaulters(EXECS,hud.items,off); }
+function hudNudgeCard(){ if(new Date(hud.date+'T00:00:00Z').getUTCDay()===0||isHoliday(hud.date)) return ''; const df=_hudDef(), dt=fmtDate(hud.date), n=df.noPlan.length+df.noReport.length;
+  if(!n) return `<div class="card" style="padding:10px 12px;margin-bottom:10px;background:#ecfdf5;border-color:#a7f3d0;color:#065f46;font-weight:700">✅ Sabne Huddle bhar diya</div>`;
+  const row=(name,left)=>`<div style="display:flex;gap:8px;align-items:center;padding:6px 0;border-top:1px solid #fecaca">
+      <b class="grow" style="min-width:0">${esc(name)}</b><span class="tiny" style="color:#991b1b">${left?left+' kaam pe status baaki':'list nahi dekhi'}${TEAM_PHONES[name]?'':' · ⚠ number nahi'}</span>
+      <button class="btn sm" style="background:#22c55e;flex:none" data-n="${esc(name)}" data-l="${left}" onclick="hudNudgeWa(this.dataset.n,+this.dataset.l)">${IC.wa}</button></div>`;
+  return `<div class="card" style="padding:12px 14px;margin-bottom:10px;background:#fef2f2;border-color:#fca5a5">
+    <div class="row" style="align-items:center;gap:8px"><b class="grow" style="color:#991b1b">⚠ Huddle adhoora — ${n} log</b>
+      <button class="btn sm" style="background:#22c55e;flex:none" onclick="hudNudgeGroup()">${IC.wa} Group me bhejo</button></div>
+    ${df.noPlan.map(x=>row(x,0)).join('')}${df.noReport.map(x=>row(x.name,x.left)).join('')}
+    <div class="tiny" style="margin-top:6px;color:#991b1b">${dt} · leave / chhutti / Sunday wale gine nahi gaye</div></div>`; }
+function hudNudgeGroup(){ window.open('https://wa.me/?text='+encodeURIComponent(hudNudgeText(fmtDate(hud.date),_hudDef())),'_blank'); }
+function hudNudgeWa(name,left){ window.open('https://wa.me/'+_waNum(TEAM_PHONES[name]||'')+'?text='+encodeURIComponent(hudNudgePerson(name,left,fmtDate(hud.date))),'_blank'); }
 function hudShareReport(){
   const posted=hud.items.slice().sort((a,b)=>(a.name||'').localeCompare(b.name||''));
   const pk=new Set(posted.map(x=>(x.nameKey||(x.name||'').toLowerCase())));
@@ -2494,7 +2509,8 @@ async function hudLoad(){
     // Form bharo: is date ka doc ho to load, warna "Kal kya kiya" pichhle din se auto-fill
     if(!hud.editing) hudFillDraftFor(hud.draft.date);
     if(canViewAllHA()){ const s=await db.collection('standups').where('date','==',hud.date).get();
-      hud.items=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(a.name||'').localeCompare(b.name||'')); }
+      hud.items=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(a.name||'').localeCompare(b.name||''));
+      try{ const a=await db.collection('attendance').where('date','==',hud.date).get(); hud.att=a.docs.map(d=>d.data()); }catch(_){ hud.att=[]; } }
     _loadOk('hud');
   }catch(e){ if(_loadFail('hud',e,hudLoad,'Huddle')) return; }
   if(route.view==='huddle') render();
@@ -2651,7 +2667,7 @@ function huddleHTML(){
       return {n,s,t,done:t.filter(x=>x.st==='done').length,upd:t.filter(x=>x.st).length,rep:t.length>0&&t.every(x=>x.st),iss:s?stdIssues(s).length:0}; })
       .sort((a,b)=>(b.rep-a.rep)||((b.t.length>0)-(a.t.length>0))||(b.s?1:0)-(a.s?1:0));
     const N=names.length, plans=info.filter(x=>x.t.length).length, reps=info.filter(x=>x.rep).length;
-    const tile=x=>!x.s?`<div class="hud-tile none"><b>${esc(x.n)}</b><div class="tiny">Abhi kuch nahi</div></div>`
+    const tile=x=>!x.s?`<div class="hud-tile none" style="border-color:#fca5a5;background:#fef2f2"><b>${esc(x.n)}</b><div class="tiny" style="color:#b91c1c;font-weight:700">❌ Nahi bhara</div></div>`
       :`<button class="hud-tile ${x.rep?'rep':''}" onclick="hudOpenCard('${esc(x.s.id)}')"><b class="ell">${esc(x.n)}</b>
           <div class="tiny">${x.t.length?(x.rep?`${x.t.length} kaam · ${x.done} ho gaye`:x.upd?`${x.t.length} kaam · ${x.upd} pe status`:`${x.t.length} kaam · list dekhi`):(x.s.callTally&&+x.s.callTally.total?`📞 ${x.s.callTally.total} calls`:(x.iss?'Blockers only':'—'))}${x.iss?` · ⚠ ${x.iss}`:''}${x.s.feedback?' · 💬':''}</div>
           <div class="bar"><i style="width:${x.t.length?Math.round(x.done/x.t.length*100):0}%"></i></div></button>`;
@@ -2665,6 +2681,7 @@ function huddleHTML(){
         <button class="btn sm" style="background:#22c55e" onclick="hudShareReport()">${IC.wa} Report</button></span></div>
       <div class="cal-sum" style="grid-template-columns:repeat(2,1fr);margin-bottom:10px">
         <div><span>List dekhi · ${BOARD_PLAN_BY} baje tak</span><b>${plans}/${N}</b></div><div><span>Report poori · 6 baje tak</span><b>${reps}/${N}</b></div></div>
+      ${hudNudgeCard()}
       <div class="hud-tiles">${info.map(tile).join('')}</div>
       <div class="tiny" style="margin-top:8px;color:var(--muted)">Kisi naam pe tap karo — unka din dekho aur feedback do.</div>`;
   }
@@ -2767,6 +2784,22 @@ function tkVoiceApply(list,inc,d,by){ const out={patches:[],left:[],need:[]};
     if(!rm){ out.need.push(t.title); return; }
     out.patches.push({id:t.id,title:t.title,st,rm,patch:st==='done'?tkDonePatch(t,d,rm,'',by):tkMissPatch(t,d,raw==='partial'?'Aadha hua: '+rm:rm,by)}); });
   return out; }
+// ── Huddle nahi bharne wale: kisne list nahi dekhi / kiski report adhoori (isOff(name) = leave / chhutti) ──
+function hudDefaulters(names,items,isOff){ const by={}; (items||[]).forEach(x=>{ by[String(x.nameKey||x.name||'').toLowerCase()]=x; });
+  const out={noPlan:[],noReport:[]};
+  names.forEach(n=>{ if(isOff(n)) return; const s=by[n.toLowerCase()], t=(s&&Array.isArray(s.tasks)?s.tasks:[]).filter(x=>x&&x.t);
+    if(!t.length) out.noPlan.push(n); else { const left=t.filter(x=>!x.st).length; if(left) out.noReport.push({name:n,left}); } });
+  return out; }
+function hudNudgeText(dt,df){
+  if(!df.noPlan.length&&!df.noReport.length) return '✅ *Huddle — '+dt+'*\nसबने Huddle भर दिया 👍 धन्यवाद!';
+  return '⚠️ *Huddle अधूरा — '+dt+'*'
+    +(df.noPlan.length?'\n\n❌ *आज की लिस्ट नहीं देखी / कोई काम नहीं डाला:*\n'+df.noPlan.map(n=>'• '+n).join('\n'):'')
+    +(df.noReport.length?'\n\n⏳ *रिपोर्ट अधूरी (Done / Nahi hua बाकी):*\n'+df.noReport.map(x=>'• '+x.name+' — '+x.left+' काम').join('\n'):'')
+    +'\n\n🙏 कृपया अभी Plot CRM → Huddle खोलकर पूरा करें।\n'+TK_APP+'#huddle'; }
+function hudNudgePerson(name,left,dt){
+  const who=/\bji$/i.test(name.trim())?name:name+' जी';
+  return left ? '🙏 *'+who+'*, आज ('+dt+') के '+left+' काम पर अभी Done या Nahi hua नहीं लगा।\nशाम 6 बजे से पहले Huddle में पूरा कर दें।\n'+TK_APP+'#huddle'
+    : '🙏 *'+who+'*, आज ('+dt+') आपका Huddle अभी तक नहीं भरा।\nPlot CRM → Huddle खोलें, लिस्ट देखें और 👍 *Aaj ki list dekh li* दबाएँ (या कोई काम Done करें)।\n'+TK_APP+'#huddle'; }
 function tkDueLine(t,d){
   const n=_tkDiff(t.start||d,d); let s='ज़िम्मेदारी ली: '+(n>0?n+' दिन हुए':'आज');
   if(t.due){ const l=_tkDiff(d,t.due); s+=' · '+(l>0?l+' दिन बचे':l===0?'आज आख़िरी दिन':'⚠ '+(-l)+' दिन देर'); }

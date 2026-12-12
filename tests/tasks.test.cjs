@@ -232,6 +232,26 @@ test('Huddle page + Tasks page: all Hinglish, Tasks has no second "mere kaam" li
   const n = fnSrc('tkNewOpen'); A.ok(!n.includes('tk_start') && !n.includes('tk_type'), 'form still has Shuru / Type');
 });
 
+/* ── Huddle nahi bharne walon ka alag message ── */
+test('hudDefaulters: no plan vs report adhoori; leave / off people skipped', () => {
+  const items = [{ nameKey: 'luv', tasks: [{ t: 'a', st: 'done' }, { t: 'b', st: 'notdone' }] },
+    { nameKey: 'rupesh ji', tasks: [{ t: 'a', st: 'done' }, { t: 'b', st: '' }, { t: 'c', st: '' }] },
+    { nameKey: 'bhavesh', tasks: [] }];
+  const r = JSON.parse(JSON.stringify(c.hudDefaulters(['Luv', 'Rupesh Ji', 'Bhavesh', 'Kamana ji', 'Ankush Mehra'], items, n => n === 'Ankush Mehra')));
+  A.deepEqual(r.noPlan, ['Bhavesh', 'Kamana ji']);
+  A.deepEqual(r.noReport, [{ name: 'Rupesh Ji', left: 2 }]);
+});
+test('hudNudgeText: group message names both lists; all done = thank-you line', () => {
+  const t = c.hudNudgeText('12 Dec', { noPlan: ['Bhavesh', 'Kamana ji'], noReport: [{ name: 'Rupesh Ji', left: 2 }] });
+  A.match(t, /Huddle अधूरा — 12 Dec/); A.match(t, /• Bhavesh/); A.match(t, /• Kamana ji/); A.match(t, /• Rupesh Ji — 2 काम/); A.match(t, /#huddle/);
+  A.match(c.hudNudgeText('12 Dec', { noPlan: [], noReport: [] }), /सबने Huddle भर दिया/);
+});
+test('hudNudgePerson: personal WhatsApp line for not-filled and for report adhoori', () => {
+  A.match(c.hudNudgePerson('Bhavesh', 0, '12 Dec'), /Bhavesh जी.*Huddle अभी तक नहीं भरा/s);
+  A.match(c.hudNudgePerson('Rupesh Ji', 2, '12 Dec'), /2 काम पर अभी Done या Nahi hua नहीं लगा/);
+  A.ok(!/Ji जी/.test(c.hudNudgePerson('Rupesh Ji', 2, '12 Dec')), 'no double ji');
+});
+
 (async () => {
   let fail = 0;
   for (const [n, f] of tests) { try { await f(); console.log('✓', n); } catch (e) { fail++; console.log('✗', n, '\n ', e.message); } }
