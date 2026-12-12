@@ -232,6 +232,8 @@ test('STORY_PLACES: same list in app and AI Gateway', () => {
   A.deepEqual(JSON.parse(JSON.stringify(c.P)), JSON.parse(JSON.stringify(g.P)));
   const tv = c.P.find(x => x.colony === 'Tejas Vihar'), vr = c.P.find(x => x.colony === 'Vinayak Residency');
   A.equal(tv.town, 'Sarola'); A.equal(vr.town, 'Jhalawar');
+  A.equal(c.P.find(x => x.colony === 'Gopal Vihar').town, 'Khanpur'); A.equal(c.P.find(x => x.colony === 'New Dwarika Nagar').town, 'Khanpur');
+  A.equal(JSON.parse(JSON.stringify(c.storyPlaceWarn('गोपाल विहार, झालावाड़'))).length, 1);
 });
 test('storyPlaceWarn: colony next to the wrong town is flagged, right town is fine', () => {
   const c = ctx(), w = t => JSON.parse(JSON.stringify(c.storyPlaceWarn(t)));

@@ -214,6 +214,8 @@ console.log('gateway tests OK');
  A.ok(pl.includes('Vinayak Residency (विनायक रेजीडेंसी) — Jhalawar (झालावाड़)'),'places table');
  A.ok(pl.includes('Tejas Vihar (तेजस विहार) — Sarola (सरोला)'),'tejas in sarola');
  A.ok(!/Colonies include/.test(pl),'old loose colony list gone');
+ A.ok(pl.includes('Gopal Vihar (गोपाल विहार) — Khanpur (खानपुर)')&&pl.includes('New Dwarika Nagar (न्यू द्वारिका नगर) — Khanpur (खानपुर)'),'khanpur colonies');
+ A.ok(pl.includes('Any other Akshardham colony is in Khanpur'),'rest in khanpur');
  A.ok(sysOf({colony:'Tejas Vihar'}).includes('Colony for this story: Tejas Vihar (तेजस विहार), Sarola (सरोला)'),'chosen colony with its town');
  A.ok(!sysOf({colony:'Fake Nagar'}).includes('Colony for this story: '),'unknown colony ignored');
  console.log('meeting-3 story tests OK');
