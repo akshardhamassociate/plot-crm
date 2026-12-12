@@ -206,6 +206,32 @@ test('left employee (Rahul) gone from team lists and blocked at login', () => {
   A.match(html, /LEFT_EMAILS = \['akdpankaj@gmail\.com'\]/);
 });
 
+/* ── Simple Huddle / Tasks ── */
+test('tkNewRow: just Kaam + Deadline; other person = Assigned; Routine only for admin', () => {
+  const j = x => JSON.parse(JSON.stringify(x));
+  A.deepEqual(j(c.tkNewRow({ title: ' Bank jaana ', due: '' }, 'Luv', false, D)), { title: 'Bank jaana', type: 'self', owner: 'Luv', freq: '', start: D, due: '' });
+  A.equal(c.tkNewRow({ title: 'X', owner: 'Rupesh Ji', due: D }, 'Luv', false, D).type, 'assigned');
+  A.equal(c.tkNewRow({ title: 'X', owner: 'Luv', due: D }, 'Luv', false, D).type, 'self', 'own name = self');
+  const r = j(c.tkNewRow({ title: 'Calls', owner: 'Rupesh Ji', routine: true, freq: 'weekly', due: D }, 'Luv', true, D));
+  A.equal(r.type, 'routine'); A.equal(r.freq, 'weekly'); A.equal(r.due, '');
+  A.equal(c.tkNewRow({ title: 'Calls', routine: true, freq: 'weekly' }, 'Rupesh Ji', false, D).type, 'self', 'non-admin cannot make routine');
+  A.throws(() => c.tkNewRow({ title: ' ' }, 'Luv', false, D), /Kaam likho/);
+  A.throws(() => c.tkNewRow({ title: 'X', due: '2020-01-01' }, 'Luv', false, D), /Deadline/);
+  A.throws(() => c.tkNewRow({ title: 'X' }, '', false, D), /naam/);
+});
+const fnSrc = name => { const i = html.indexOf('function ' + name + '('); return html.slice(i, html.indexOf('\nfunction ', i + 10)); };
+test('Huddle card: one list, Done + Nahi hua always, no morning/evening switch or save/submit buttons', () => {
+  const h = fnSrc('hudTaskCard');
+  ['Morning plan', 'Evening report', 'Save plan', 'Submit report', "mode==='report'"].forEach(k => A.ok(!h.includes(k), 'still has ' + k));
+  A.ok(h.includes('Nahi hua') && h.includes('hudAddExtra') && h.includes('hudPlanOk'));
+});
+test('Huddle page + Tasks page: all Hinglish, Tasks has no second "mere kaam" list', () => {
+  const h = fnSrc('huddleHTML');
+  ['Plan in the morning', 'My standups', 'Team board', 'No plan yet', 'Add a blocker', 'Plans in', 'Reports in', 'Tap a tile'].forEach(k => A.ok(!h.includes(k), 'English: ' + k));
+  A.ok(!fnSrc('tasksHTML').includes('Routine — aaj / is hafte'), 'Tasks still repeats my list');
+  const n = fnSrc('tkNewOpen'); A.ok(!n.includes('tk_start') && !n.includes('tk_type'), 'form still has Shuru / Type');
+});
+
 (async () => {
   let fail = 0;
   for (const [n, f] of tests) { try { await f(); console.log('✓', n); } catch (e) { fail++; console.log('✗', n, '\n ', e.message); } }

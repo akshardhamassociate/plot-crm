@@ -509,7 +509,7 @@ function formsHTML(){
 let helpLang = localStorage.getItem('helpLang')||'hi';
 function setHelpLang(l){ helpLang=l; try{localStorage.setItem('helpLang',l)}catch(_){}; render(); }
 const HELP=[
- {icon:'🌅',hi:{t:'रोज़ का क्रम — बस ये 5 काम',s:['ऑफिस पहुँचकर Attendance → Punch In।','Huddle में आज के काम देखें / नए जोड़ें — सुबह 11 बजे तक।','Today में आज के फॉलो-अप — कॉल करें, हर कॉल के बाद फॉलो-अप भरें।','शाम को Huddle में हर काम पर ✅ Done या ✕ नहीं हुआ — शाम 6 बजे तक।','जाते समय Punch Out।']},
+ {icon:'🌅',hi:{t:'रोज़ का क्रम — बस ये 5 काम',s:['ऑफिस पहुँचकर Attendance → Punch In।','Huddle में आज की लिस्ट देखें, "👍 Aaj ki list dekh li" दबाएँ — सुबह 11 बजे तक।','Today में आज के फॉलो-अप — कॉल करें, हर कॉल के बाद फॉलो-अप भरें।','Huddle में हर काम पर ✅ Done या ✕ Nahi hua — शाम 6 बजे तक।','जाते समय Punch Out।']},
              en:{t:'Daily routine — just these 5',s:['Reach office → Attendance → Punch In.','Huddle: see / add today’s work — by 11 AM.','Today: call your follow-ups, add a follow-up after every call.','Evening Huddle: mark each task ✅ Done or ✕ Not done — by 6 PM.','Punch Out when leaving.']}},
  {icon:'🔑',hi:{t:'लॉगिन',s:['ऐप खोलें।','अपना ईमेल और पासवर्ड डालें।','"Sign in" दबाएँ। पासवर्ड एडमिन से मिलेगा।']},
              en:{t:'Login',s:['Open the app.','Enter your email and password.','Tap "Sign in". Get the password from admin.']}},
@@ -521,10 +521,10 @@ const HELP=[
              en:{t:'Follow-up (after every call)',s:['In the lead, tap "Add Follow-up".','Fill what was said, call result, next date, next action, new status.','You can attach the call recording / a proof photo.','The next date puts the lead in Today on that day.','After a site visit fill "Site visit report". When Booked, fill plots and value.']}},
  {icon:'⏰',hi:{t:'Today, Reminders, Board, Colonies',s:['Today — आज के फॉलो-अप।','Reminders — नई लीड + जिनकी तारीख निकल गई (लाल = देर)। रोज़ ख़ाली करें।','Board — लीड्स स्टेज के हिसाब से कॉलम में।','Colonies — हर कॉलोनी की लीड्स एक जगह। 🔎 Search से नाम / नंबर ढूँढें।']},
              en:{t:'Today, Reminders, Board, Colonies',s:['Today — today’s follow-ups.','Reminders — new + overdue leads (red = late). Clear them daily.','Board — leads in columns by stage.','Colonies — all leads of a colony in one place. 🔎 Search by name / number.']}},
- {icon:'✅',hi:{t:'काम (Tasks)',s:['🔁 Routine — KRA/KPI, ऑफिस की शीट से अपने आप आते हैं (रोज़ / हर हफ़्ते / हर महीने)।','🙋 Self — जो काम आपने खुद लिया। 📌 Assigned — किसी ने आपको दिया।','Tasks पेज पर अपने सारे काम; नया काम जोड़ें या किसी साथी को काम दें (आख़िरी तारीख के साथ)।','जो काम बाकी है उसकी सुबह WhatsApp पर याद आएगी — "ज़िम्मेदारी ली: 4 दिन हुए · 2 दिन बचे"।','हर Done का सबूत Drive में आपके नाम → महीने → तारीख के फ़ोल्डर में सेव होता है।']},
+ {icon:'✅',hi:{t:'काम (Tasks)',s:['🔁 Routine — KRA/KPI, ऑफिस की शीट से अपने आप आते हैं (रोज़ / हर हफ़्ते / हर महीने)।','🙋 Self — जो काम आपने खुद लिया। 📌 Assigned — किसी ने आपको दिया।','Tasks पेज: "Naya kaam" से किसी साथी को काम दें ("Kisi aur ko dena hai" चुनें) और देखें आपके दिए काम में क्या बाकी है।','जो काम बाकी है उसकी सुबह WhatsApp पर याद आएगी — "ज़िम्मेदारी ली: 4 दिन हुए · 2 दिन बचे"।','हर Done का सबूत Drive में आपके नाम → महीने → तारीख के फ़ोल्डर में सेव होता है।']},
              en:{t:'Tasks',s:['🔁 Routine — KRA/KPI, come automatically from the office sheet (daily / weekly / monthly).','🙋 Self — work you took on. 📌 Assigned — given to you by someone.','Tasks page: all your work; add a task or give one to a teammate (with a deadline).','Pending work gets a morning WhatsApp reminder.','Every Done proof is saved in Drive: your name → month → date folder.']}},
- {icon:'📋',hi:{t:'Huddle (सुबह प्लान, शाम रिपोर्ट)',s:['सुबह: आज की पूरी लिस्ट दिखेगी। कोई नया काम नीचे लिखें — वह अपने आप आपका Self काम बन जाएगा।','शाम: हर काम पर ✅ Done = क्या किया लिखें / फोटो लगाएँ (सबूत ज़रूरी)।','✕ नहीं हुआ = वजह लिखें (ज़रूरी)।']},
-             en:{t:'Huddle (morning plan, evening report)',s:['Morning: today’s full list shows. Write any new work below — it becomes your Self task.','Evening: ✅ Done = write what you did / add a photo (proof required).','✕ Not done = write the reason (required).']}},
+ {icon:'📋',hi:{t:'Huddle — आज का काम',s:['Huddle खोलें — आज की पूरी लिस्ट अपने आप दिखेगी।','सुबह 11 बजे तक "👍 Aaj ki list dekh li" दबाएँ (या कोई काम Done करें) — Plan का पॉइंट इसी से मिलता है।','हर काम पर ✅ Done = क्या किया लिखें / फोटो लगाएँ (सबूत ज़रूरी)। ✕ Nahi hua = वजह लिखें (ज़रूरी)।','लिस्ट के बाहर कोई काम? नीचे "Aur kaam likho" में लिखकर "Jodo" दबाएँ।','शाम 6 बजे तक हर काम पर Done या Nahi hua — तभी Report का पॉइंट मिलेगा। कोई Save / Submit बटन नहीं है।']},
+             en:{t:'Huddle — today\u2019s work',s:['Open Huddle — today\u2019s full list shows by itself.','By 11 AM tap "👍 Aaj ki list dekh li" (or mark any task Done) — that gives the Plan point.','✅ Done = write what you did / add a photo (proof required). ✕ Nahi hua = write the reason (required).','Work not on the list? Type it in "Aur kaam likho" and tap "Jodo".','By 6 PM every task needs Done or Nahi hua — that gives the Report point. There is no Save / Submit button.']}},
  {icon:'🏆',hi:{t:'Score Board (हफ़्ते के 100 नंबर)',s:['30 नंबर — अनुशासन: Punch In + सुबह का Plan (11 बजे तक) + शाम की Report (6 बजे तक)।','70 नंबर — काम: इस हफ़्ते जितने काम का समय था, उनमें से कितने Done हुए।','जिस दिन काम छूटा वह "छूटे" में गिना जाता है। Leave, छुट्टी और रविवार नहीं गिने जाते।','हफ़्ते में सबसे ऊपर = 🏆 Star of the Week।']},
              en:{t:'Score Board (100 per week)',s:['30 — discipline: Punch In + morning Plan (by 11) + evening Report (by 6).','70 — work: of the tasks due this week, how many were Done.','A missed day counts as "missed". Leave, holidays and Sundays are not counted.','Top of the week = 🏆 Star of the Week.']}},
  {icon:'🎙️',hi:{t:'साथी (Saathi) — बोलकर काम करें',s:['Menu → 🎙️ Saathi खोलें और बोलें।','"शर्मा जी की लीड दिखाओ" / "नई लीड: सुरेश, विनायक में प्लॉट चाहिए"','"रमेश जी का फॉलो-अप जोड़ो, परसों फिर कॉल करना है"','"आज का प्लान: 20 कॉल, शर्मा जी की साइट विज़िट"','"ट्रेनिंग हो गई, 12 लोग आए" → Done। "साइट विज़िट नहीं हुई, ग्राहक बाहर थे" → नहीं हुआ।','"मेरी अटेंडेंस / मेरा स्कोर बताओ"','सेव करने से पहले साथी पूछेगा — हाँ बोलेंगे तभी सेव होगा।']},
@@ -2465,7 +2465,7 @@ function hudShareReport(){
 
 // mode: 'plan' | 'report' (Home ke tiles se seedha) — warna 2 baje se pehle plan, baad me report
 function openHuddle(mode){ route.view='huddle'; route.id=null; hud.date=today(); hud.mine=[]; hud.items=[]; hud.draft=blankDraft(); hud.report=null; hud.editing=false; hud.execFilter='';
-  hud.mode=(mode==='plan'||mode==='report')?mode:(new Date(Date.now()+5.5*3600e3).getUTCHours()<14?'plan':'report'); hud.open={}; hud.extra=['','']; render(); Promise.all([hudLoad(),tkLoad()]).then(hudAdopt); window.scrollTo(0,0); }
+  hud.mode=(mode==='plan'||mode==='report')?mode:(new Date(Date.now()+5.5*3600e3).getUTCHours()<14?'plan':'report'); hud.open={}; render(); Promise.all([hudLoad(),tkLoad()]).then(hudAdopt); window.scrollTo(0,0); }
 function hudEdit(id){ const s=hud.mine.find(x=>x.id===id); if(!s) return;
   hud.draft={ date:s.date, yesterday:stdYesterday(s), tasks:stdTasks(s), issues:stdIssues(s) };
   if(!hud.draft.tasks.length) hud.draft.tasks=[_blankTask()];
@@ -2557,17 +2557,17 @@ function hudCard(s, editable, own){
       <div class="grow"><div class="hud-name">${esc(nm)}</div><div class="tiny">${fmtDate(s.date)}</div></div>
       ${own&&!s.fromTasks?`<button class="btn ghost sm" onclick="hudEdit('${esc(s.id)}')">${IC.edit} Edit</button>`:''}
     </div>
-    ${yest.length?`<div class="hud-b" style="margin-bottom:10px"><span class="hud-lbl">Yesterday</span>${rowsHTML(yest)}</div>`:''}
-    <div class="hud-b" style="margin-bottom:10px"><span class="hud-lbl">Today's tasks</span>${tasks.length?rowsHTML(tasks):'<div class="tiny">—</div>'}</div>
-    ${issues.length?`<div class="hud-b amber"><span class="hud-lbl">Blockers</span>${issueHTML}</div>`:''}
+    ${yest.length?`<div class="hud-b" style="margin-bottom:10px"><span class="hud-lbl">Kal</span>${rowsHTML(yest)}</div>`:''}
+    <div class="hud-b" style="margin-bottom:10px"><span class="hud-lbl">Kaam</span>${tasks.length?rowsHTML(tasks):'<div class="tiny">—</div>'}</div>
+    ${issues.length?`<div class="hud-b amber"><span class="hud-lbl">Dikkat</span>${issueHTML}</div>`:''}
     ${editable
       ? `<div class="hud-fb"><label>Feedback</label>
-          <textarea id="fb_${esc(s.id)}" rows="2" placeholder="Write feedback…">${esc(s.feedback||'')}</textarea>
-          <button class="btn sm" style="margin-top:8px" onclick="hudFeedback('${esc(s.id)}')">${IC.check} Save feedback</button></div>`
+          <textarea id="fb_${esc(s.id)}" rows="2" placeholder="Feedback likho…">${esc(s.feedback||'')}</textarea>
+          <button class="btn sm" style="margin-top:8px" onclick="hudFeedback('${esc(s.id)}')">${IC.check} Feedback save</button></div>`
       : (s.feedback ? `<div class="hud-fb"><div class="hud-fb-view">
           <span class="hud-lbl">Feedback${s.feedbackBy?' · '+esc(s.feedbackBy):''}</span>
           <div class="txt">${esc(s.feedback)}</div></div></div>` : '')}
-    ${own?`<div style="margin-top:10px;text-align:right"><a href="#" onclick="hudDelete('${esc(s.id)}');return false" style="color:#dc2626;font-size:.78rem;font-weight:700">Delete</a></div>`:''}
+    ${own?`<div style="margin-top:10px;text-align:right"><a href="#" onclick="hudDelete('${esc(s.id)}');return false" style="color:#dc2626;font-size:.78rem;font-weight:700">Hatao</a></div>`:''}
   </div>`;
 }
 
@@ -2606,11 +2606,11 @@ function huddleHTML(){
   const yestHTML = yN ? `<button class="yest-btn" onclick="hudTog('yest')"><span class="grow"><span class="tiny" style="display:block;font-weight:800;text-transform:uppercase;letter-spacing:.05em">Yesterday</span>${yDone} of ${yN} done${d.yesterday.some(t=>t.t&&!t.st)?' · tap to update':''}</span><span>${hud.open.yest?'▲':'▼'}</span></button>
       ${hud.open.yest?d.yesterday.map((t,i)=>t.t?repRow('yesterday',i,t,'yfile'):'').join(''):''}` : '';
   const issues=d.issues, showIss=hud.open.iss||issues.some(x=>(x||'').trim());
-  const issHTML = showIss ? `<label style="margin-top:14px">Blockers</label>${issues.map((x,i)=>`<div class="hp-row"><span class="n">${i+1}.</span>
-        <input placeholder="What's blocking you?" value="${esc(x)}" oninput="hud.draft.issues[${i}]=this.value">
+  const issHTML = showIss ? `<label style="margin-top:14px">Koi dikkat?</label>${issues.map((x,i)=>`<div class="hp-row"><span class="n">${i+1}.</span>
+        <input placeholder="Kya atka hai?" value="${esc(x)}" oninput="hud.draft.issues[${i}]=this.value">
         ${issues.length>1?`<button class="iconbtn" style="background:#f1f5f9;color:#b91c1c;padding:7px;flex:none" onclick="hudDelIssue(${i})">✕</button>`:''}</div>`).join('')}
-      <button class="btn ghost sm" onclick="hudAddIssue()">${IC.add} Add blocker</button>`
-    : `<button class="btn ghost sm" style="margin-top:12px" onclick="hudTog('iss')">${IC.add} Add a blocker</button>`;
+      <div class="row" style="gap:8px"><button class="btn ghost sm" onclick="hudAddIssue()">${IC.add} Aur dikkat</button>${hud.editing?'':'<button class="btn sm" onclick="hudPlanOk()">Bhejo</button>'}</div>`
+    : `<button class="btn ghost sm" style="margin-top:12px" onclick="hudTog('iss')">${IC.add} Koi dikkat hai?</button>`;
   const planRows = d.tasks.map((t,i)=>`<div class="hp-row"><span class="n">${i+1}.</span>
       <input id="ht_${i}" placeholder="Task ${i+1}" value="${esc(t.t)}" oninput="hud.draft.tasks[${i}].t=this.value" onkeydown="if(event.key==='Enter'){event.preventDefault();hudEnterTask(${i})}">
       ${d.tasks.length>1?`<button class="iconbtn" style="background:#f1f5f9;color:#b91c1c;padding:7px;flex:none" onclick="hudDelTask(${i})">✕</button>`:''}</div>`).join('');
@@ -2639,10 +2639,10 @@ function huddleHTML(){
         <button class="btn ${hud.editing?'grow':'wide'}" onclick="hudSaveStandup()">${IC.check} ${hud.editing?'Update':(mode==='plan'?'Save plan':'Submit report')}</button></div>
       ${mode==='report'&&pendingSt?`<div class="tiny" style="margin-top:8px;color:#b45309">${pendingSt} task${pendingSt>1?'s':''} still need${pendingSt>1?'':'s'} a status — the report counts once every task has one.</div>`:''}
     </div>`;
-  const formCard = hud.editing ? legacyCard : hudTaskCard(mode, issHTML, myName);   // purana form sirf purane standup edit ke liye
-  const mineList=`<div class="sec">${IC.cal} My standups</div>
-    ${hud.mine.length ? hud.mine.map(s=>hudCard(s,false,true)).join('') : '<div class="empty">No standups yet. Add your first plan.</div>'}`;
-  // Team board — progress tiles (bina plan wale dashed)
+  const formCard = hud.editing ? legacyCard : hudTaskCard(issHTML, myName);   // purana form sirf purane standup edit ke liye
+  const mineList=`<div class="sec">${IC.cal} Pichhle din (feedback yahin dikhega)</div>
+    ${hud.mine.length ? hud.mine.map(s=>hudCard(s,false,true)).join('') : '<div class="empty">Abhi kuch nahi.</div>'}`;
+  // Team ka haal — progress tiles (bina plan wale dashed)
   let board='';
   if(admin){
     const by={}; hud.items.forEach(s=>{ by[(s.nameKey||(s.name||'')).toLowerCase()]=s; });
@@ -2651,26 +2651,26 @@ function huddleHTML(){
       return {n,s,t,done:t.filter(x=>x.st==='done').length,upd:t.filter(x=>x.st).length,rep:t.length>0&&t.every(x=>x.st),iss:s?stdIssues(s).length:0}; })
       .sort((a,b)=>(b.rep-a.rep)||((b.t.length>0)-(a.t.length>0))||(b.s?1:0)-(a.s?1:0));
     const N=names.length, plans=info.filter(x=>x.t.length).length, reps=info.filter(x=>x.rep).length;
-    const tile=x=>!x.s?`<div class="hud-tile none"><b>${esc(x.n)}</b><div class="tiny">No plan yet</div></div>`
+    const tile=x=>!x.s?`<div class="hud-tile none"><b>${esc(x.n)}</b><div class="tiny">Abhi kuch nahi</div></div>`
       :`<button class="hud-tile ${x.rep?'rep':''}" onclick="hudOpenCard('${esc(x.s.id)}')"><b class="ell">${esc(x.n)}</b>
-          <div class="tiny">${x.t.length?(x.rep?`${x.t.length} tasks · ${x.done} done`:x.upd?`${x.t.length} tasks · ${x.upd} updated`:`${x.t.length} tasks · planned`):(x.s.callTally&&+x.s.callTally.total?`📞 ${x.s.callTally.total} calls`:(x.iss?'Blockers only':'—'))}${x.iss?` · ⚠ ${x.iss}`:''}${x.s.feedback?' · 💬':''}</div>
+          <div class="tiny">${x.t.length?(x.rep?`${x.t.length} kaam · ${x.done} ho gaye`:x.upd?`${x.t.length} kaam · ${x.upd} pe status`:`${x.t.length} kaam · list dekhi`):(x.s.callTally&&+x.s.callTally.total?`📞 ${x.s.callTally.total} calls`:(x.iss?'Blockers only':'—'))}${x.iss?` · ⚠ ${x.iss}`:''}${x.s.feedback?' · 💬':''}</div>
           <div class="bar"><i style="width:${x.t.length?Math.round(x.done/x.t.length*100):0}%"></i></div></button>`;
-    board=`<div class="sec" style="display:flex;align-items:center;gap:8px">${IC.users} Team board — ${fmtDate(hud.date)}</div>
+    board=`<div class="sec" style="display:flex;align-items:center;gap:8px">${IC.users} Team ka haal — ${fmtDate(hud.date)}</div>
       <div class="row" style="gap:6px;margin-bottom:10px;flex-wrap:wrap;align-items:center">
         <button class="btn ghost sm" onclick="hudShiftDay(-1)" title="Previous">${IC.back}</button>
         <input type="date" value="${hud.date}" onchange="hudSetDate(this.value)" style="width:auto">
         <button class="btn ghost sm" onclick="hudShiftDay(1)" title="Next">${IC.chev}</button>
-        <button class="btn ghost sm" onclick="hudSetDate(today())">Today</button>
+        <button class="btn ghost sm" onclick="hudSetDate(today())">Aaj</button>
         <span style="margin-left:auto;display:flex;gap:6px"><button class="btn sm" style="background:#6366f1" onclick="openBoard()">📊 Score board</button>
         <button class="btn sm" style="background:#22c55e" onclick="hudShareReport()">${IC.wa} Report</button></span></div>
       <div class="cal-sum" style="grid-template-columns:repeat(2,1fr);margin-bottom:10px">
-        <div><span>Plans in · due ${BOARD_PLAN_BY} am</span><b>${plans}/${N}</b></div><div><span>Reports in · due 6 pm</span><b>${reps}/${N}</b></div></div>
+        <div><span>List dekhi · ${BOARD_PLAN_BY} baje tak</span><b>${plans}/${N}</b></div><div><span>Report poori · 6 baje tak</span><b>${reps}/${N}</b></div></div>
       <div class="hud-tiles">${info.map(tile).join('')}</div>
-      <div class="tiny" style="margin-top:8px;color:var(--muted)">Tap a tile to see the standup and give feedback.</div>`;
+      <div class="tiny" style="margin-top:8px;color:var(--muted)">Kisi naam pe tap karo — unka din dekho aur feedback do.</div>`;
   }
   return `<div class="main-inner">
     <div class="page-title">Daily Huddle</div>
-    <div class="page-sub">Plan in the morning, report in the evening${admin?' · plus the team board':''}.</div>
+    <div class="page-sub">Har kaam pe Done ya Nahi hua lagao — bas itna.${admin?' Neeche team ka haal.':''}</div>
     <div class="hud-wrap">
       <div class="hud-left">${formCard}</div>
       <div>${admin ? board : mineList}</div>
@@ -2834,8 +2834,6 @@ function tkCard(t,d,showOwner){
 function tasksHTML(){
   const d=today(), me=_tkMe().toLowerCase(), team=canViewAllHA();
   const pend=tk.all.filter(t=>tkIsPending(t,d)), left=t=>t.due?_tkDiff(d,t.due):1e9;
-  const mine=tkMine(tk.all,me,d);
-  const routine=mine.filter(t=>t.type==='routine'), other=mine.filter(t=>t.type!=='routine');
   const given=pend.filter(t=>t.byKey===me&&t.ownerKey!==me&&t.type!=='routine').sort((a,b)=>left(a)-left(b));
   const tab=team?tk.tab:'mine';
   let body;
@@ -2843,11 +2841,10 @@ function tasksHTML(){
   else if(!tk.loaded) body=`<div class="empty">Load ho raha…</div>`;
   else if(tab==='mine') body=`
     ${!me?`<div class="empty">Pehle Huddle me apna naam chuno.</div>`:''}
-    <div class="sec">🔁 Routine — aaj / is hafte / is mahine (${routine.length})</div>
-    ${routine.length?routine.map(t=>tkCard(t,d)).join(''):'<div class="tiny" style="margin-bottom:10px">Koi routine kaam baaki nahi 👍</div>'}
-    <div class="sec">📌 Baaki kaam (${other.length})</div>
-    ${other.length?other.map(t=>tkCard(t,d)).join(''):'<div class="tiny" style="margin-bottom:10px">Koi pending kaam nahi 👍</div>'}
-    ${given.length?`<div class="sec">📤 Maine diye — abhi khule (${given.length})</div>${given.map(t=>tkCard(t,d,true)).join('')}`:''}`;
+    <div class="card" style="padding:12px 14px;margin-bottom:12px"><div class="tiny" style="color:var(--ink)">Apne aaj ke kaam (Done / Nahi hua) <b>Huddle</b> me hain.</div>
+      <button class="btn sm" style="margin-top:8px" onclick="openHuddle()">✅ Huddle kholo</button></div>
+    <div class="sec">📤 Maine diye — abhi khule (${given.length})</div>
+    ${given.length?given.map(t=>tkCard(t,d,true)).join(''):'<div class="tiny">Abhi koi nahi. Upar "Naya kaam" se kisi ko kaam do.</div>'}`;
   else {
     const rem=tkReminders(tk.all,EXECS,d);
     body=`<div class="row" style="gap:8px;margin:4px 0 12px;flex-wrap:wrap">
@@ -2863,33 +2860,38 @@ function tasksHTML(){
   }
   return `<div class="main-inner">
     <div class="page-title">✅ Tasks</div>
-    <div class="page-sub">Routine (KRA/KPI) · Self · Assigned — Done ke saath proof zaroori.</div>
+    <div class="page-sub">Kisi ko kaam do, aur dekho kisne kya band kiya.</div>
     <div class="row" style="justify-content:space-between;align-items:center;gap:8px;margin:12px 0;flex-wrap:wrap">
-      ${team?`<span class="att-seg"><button class="${tab==='mine'?'on':''}" onclick="tk.tab='mine';render()">Mere kaam (${mine.length})</button><button class="${tab==='team'?'on':''}" onclick="tk.tab='team';render()">Team (${pend.length})</button></span>`:'<span></span>'}
+      ${team?`<span class="att-seg"><button class="${tab==='mine'?'on':''}" onclick="tk.tab='mine';render()">Maine diye (${given.length})</button><button class="${tab==='team'?'on':''}" onclick="tk.tab='team';render()">Team (${pend.length})</button></span>`:'<span></span>'}
       <button class="btn sm" onclick="tkNewOpen()">${IC.add} Naya kaam</button></div>
     ${body}
   </div>`;
 }
 function tkNewOpen(){
-  const tg="var r=this.value==='routine';document.getElementById('tk_freqw').style.display=r?'':'none';document.getElementById('tk_duew').style.display=r?'none':'';document.getElementById('tk_ownw').style.display=this.value==='self'?'none':''";
+  const adm=isAdmin();
   modal(`<h2>➕ Naya kaam</h2><div class="msub">Baatchit me tay hua kaam bhi yahin daalo</div>
     <div class="field"><label>Kaam</label><input id="tk_title" placeholder="Jaise: 20 gaon ki visit"></div>
-    <div class="field"><label>Type</label><select id="tk_type" onchange="${tg}">
-      <option value="self">🙋 Self — main khud karunga</option><option value="assigned">📌 Assigned — kisi ko dena</option>
-      ${isAdmin()?'<option value="routine">🔁 Routine (KRA/KPI)</option>':''}</select></div>
+    <div class="field"><label>Deadline (optional)</label><input id="tk_due" type="date"></div>
+    <label style="display:flex;gap:8px;align-items:center;font-weight:600;margin:4px 0 10px"><input type="checkbox" id="tk_other" style="width:auto" onchange="document.getElementById('tk_ownw').style.display=this.checked?'':'none'"> Kisi aur ko dena hai</label>
     <div class="field" id="tk_ownw" style="display:none"><label>Kiska kaam</label>${execSelect('tk_owner','')}</div>
-    <div class="field" id="tk_freqw" style="display:none"><label>Kitni baar</label><select id="tk_freq"><option value="daily">Roz</option><option value="weekly">Har hafte</option><option value="monthly">Har mahine</option></select></div>
-    <div class="row" style="gap:10px"><div class="field grow"><label>Shuru</label><input id="tk_start" type="date" value="${today()}"></div>
-      <div class="field grow" id="tk_duew"><label>Deadline</label><input id="tk_due" type="date"></div></div>
+    ${adm?`<label style="display:flex;gap:8px;align-items:center;font-weight:600;margin:4px 0 10px"><input type="checkbox" id="tk_rt" style="width:auto" onchange="document.getElementById('tk_freqw').style.display=this.checked?'':'none'"> 🔁 Routine (KRA/KPI) — baar baar aane wala</label>
+    <div class="field" id="tk_freqw" style="display:none"><label>Kitni baar</label><select id="tk_freq"><option value="daily">Roz</option><option value="weekly">Har hafte</option><option value="monthly">Har mahine</option></select></div>`:''}
     <div class="row" style="gap:11px"><button class="btn ghost grow" onclick="this.closest('.modal-bg').remove()">Cancel</button>
       <button class="btn grow" onclick="tkNewSave()">${IC.check} Save</button></div>`);
 }
+// form → task row. Apna naam = Self, doosre ka = Assigned, Routine sirf admin
+function tkNewRow(f,me,admin,d){
+  const title=String(f.title||'').trim(), owner=f.owner||me, routine=!!(admin&&f.routine), due=routine?'':(f.due||'');
+  if(!title) throw new Error('Kaam likho');
+  if(!owner) throw new Error('Kiska kaam hai — naam chuno (ya Huddle me apna naam set karo)');
+  if(due&&due<d) throw new Error('Deadline aaj se pehle nahi ho sakti');
+  return {title,type:routine?'routine':(owner.toLowerCase()===String(me||'').toLowerCase()?'self':'assigned'),owner,freq:routine?(f.freq||'daily'):'',start:d,due};
+}
 async function tkNewSave(){
-  const title=val('tk_title'), type=val('tk_type'), owner=type==='self'?_tkMe():val('tk_owner');
-  const start=val('tk_start')||today(), due=type==='routine'?'':val('tk_due');
-  if(!title||!owner){ alert(owner?'Kaam likho':'Kiska kaam hai — naam chuno (ya Huddle me apna naam set karo)'); return; }
-  if(due&&due<start){ alert('Deadline shuru ki date se pehle nahi ho sakti'); return; }
-  await tkAdd([{title,type,owner,freq:type==='routine'?val('tk_freq'):'',start,due}]);
+  const chk=id=>{ const e=document.getElementById(id); return !!(e&&e.checked); };
+  let row; try{ row=tkNewRow({title:val('tk_title'),due:val('tk_due'),owner:chk('tk_other')?val('tk_owner'):'',routine:chk('tk_rt'),freq:chk('tk_rt')?val('tk_freq'):''},_tkMe(),isAdmin(),today()); }
+  catch(e){ alert(e.message); return; }
+  await tkAdd([row]);
 }
 // ponytail: ek batch = max 500 writes; list isse badi ho to tukdon me bhejna
 async function tkAdd(rows){
@@ -2972,9 +2974,10 @@ async function tkSheetSync(){
   tk.busy=false;
 }
 // ── Huddle (tasks se): subah plan = list + likhi lines Self task; shaam = har kaam pe Done+proof ya Nahi hua+wajah ──
-function hudTaskCard(mode,issHTML,myName){
+function hudTaskCard(issHTML,myName){
   const d=today(), list=(tk.loaded&&myName)?tkDayList(tk.all,myName,d):[], st=list.map(t=>tkDayStatus(t,d));
   const done=st.filter(x=>x.st==='done').length, miss=st.filter(x=>x.st==='notdone').length, open=list.length-done-miss;
+  const seen=hud.mine.some(x=>x.date===d), fixedName=!!NAME_BY_EMAIL[((user&&user.email)||'').toLowerCase()];
   const row=(t,i)=>{ const s=st[i];
     return `<div class="hr-row"><div class="hr-top" style="align-items:flex-start">
       <div class="grow" style="min-width:0"><div style="font-size:.9rem;font-weight:600">${esc(t.title)}</div>
@@ -2982,31 +2985,24 @@ function hudTaskCard(mode,issHTML,myName){
         ${s.st==='done'&&s.proof?`<div class="tiny">📊 ${esc(s.proof)}</div>`:''}${s.st==='notdone'?`<div class="tiny" style="color:#b91c1c">✕ ${esc(s.rm)}</div>`:''}</div>
       ${s.st==='done'?hudStBadge('done'):`<span style="display:flex;gap:6px;flex:none">
         <button class="btn sm" onclick="tkDoneOpen('${esc(t.id)}')">Done</button>
-        ${mode==='report'?`<button class="btn ghost sm" onclick="tkMissOpen('${esc(t.id)}')">${s.st==='notdone'?'✎':'Nahi hua'}</button>`:''}</span>`}
+        <button class="btn ghost sm" onclick="tkMissOpen('${esc(t.id)}')">${s.st==='notdone'?'✎':'Nahi hua'}</button></span>`}
     </div></div>`; };
-  const extra=hud.extra.map((x,i)=>`<div class="hp-row"><span class="n">+</span>
-      <input id="hx_${i}" placeholder="Aaj ka aur kaam" value="${esc(x)}" oninput="hud.extra[${i}]=this.value" onkeydown="if(event.key==='Enter'){event.preventDefault();hudExtraEnter(${i})}"></div>`).join('');
   const body=!tk.loaded ? `<div class="tiny" style="margin-top:12px;${tk.err?'color:#b91c1c':''}">${esc(tk.err||'Load ho raha…')}</div>`
     : list.length ? `<div style="margin-top:10px">${list.map(row).join('')}</div>`
     : `<div class="tiny" style="margin:12px 0 4px">Aaj ke liye list me koi kaam nahi — neeche likho.</div>`;
   return `<div class="card" style="padding:16px">
     <div class="row" style="justify-content:space-between;align-items:center;gap:8px">
       <b>Aaj ka kaam · ${fmtDate(d)}</b>
-      <button class="btn ghost sm" onclick="hudPickName()">${myName?esc(myName):'Choose name'}</button></div>
-    <div class="row" style="gap:8px;margin-top:12px;align-items:center;flex-wrap:wrap">
-      <span class="att-seg"><button class="${mode==='plan'?'on':''}" onclick="hudSetMode('plan')">Morning plan</button><button class="${mode==='report'?'on':''}" onclick="hudSetMode('report')">Evening report</button></span>
-      ${list.length?`<span class="tiny" style="font-weight:700">${done}/${list.length} done${miss?' · '+miss+' nahi hua':''}</span>`:''}</div>
+      ${fixedName?'':`<button class="btn ghost sm" onclick="hudPickName()">${myName?esc(myName):'Naam chuno'}</button>`}</div>
+    ${list.length?`<div class="tiny" style="margin-top:8px;font-weight:700">${done}/${list.length} ho gaye${miss?' · '+miss+' nahi hua':''} · ${open?`<span style="color:#b45309">${open} pe Done ya Nahi hua lagana baaki</span>`:'✅ aaj ki report poori'}</div>`:''}
     ${body}
-    ${mode==='plan'
-      ? `<label style="margin-top:14px">Aur kaam (aaj) <span style="text-transform:none;font-weight:600;color:var(--faint)">(Enter = next line · Self task banega)</span></label>${extra}`
-      : `<button class="btn ghost sm" style="margin-top:10px" onclick="tkNewOpen()">${IC.add} List ke bahar kiya kaam jodo</button>`}
+    ${tk.loaded&&list.length&&!seen?`<button class="btn wide" style="margin-top:10px;background:#0f766e" onclick="hudPlanOk()">👍 Aaj ki list dekh li</button>
+      <div class="tiny" style="margin-top:4px">Subah ${BOARD_PLAN_BY} baje tak dabao — Plan ka point isi se milta hai (koi kaam Done karne se bhi mil jaata hai).</div>`:''}
+    <div class="hp-row" style="margin-top:14px"><span class="n">+</span><input id="hx_new" placeholder="Aur kaam likho (aaj)" onkeydown="if(event.key==='Enter'){event.preventDefault();hudAddExtra()}">
+      <button class="btn sm" style="flex:none" onclick="hudAddExtra()">Jodo</button></div>
     ${issHTML}
-    <div class="row" style="gap:9px;margin-top:16px"><button class="btn wide" onclick="${mode==='plan'?'hudSavePlan()':'hudSubmitReport()'}">${IC.check} ${mode==='plan'?'Save plan':'Submit report'}</button></div>
-    ${mode==='report'&&open?`<div class="tiny" style="margin-top:8px;color:#b45309">${open} kaam pe Done ya "Nahi hua" lagana baaki — tabhi report poori ginegi.</div>`:''}
   </div>`;
 }
-function hudExtraEnter(i){ if(i===hud.extra.length-1){ hud.extra.push(''); render(); }
-  setTimeout(()=>{ const el=document.getElementById('hx_'+(i+1)); if(el) el.focus(); },0); }
 // standups doc = tasks ka aaj ka aaina (Score Board, Sheet "huddle" tab, member report, Saathi isi ko padhte hain)
 async function hudMirror(){
   const name=hudMyName(); if(!name||!tk.loaded||tk.err) return;
@@ -3028,21 +3024,20 @@ async function hudAdopt(){
   const titles=hudOrphans(stdTasks(old),tkDayList(tk.all,name,d));
   if(titles.length) await tkAdd(titles.map(title=>({title,type:'self',owner:name,start:d,due:d})));
 }
-async function hudSavePlan(){
-  const name=hudMyName(); if(!name){ alert('Pehle apna naam chuno'); hudPickName(); return; }
+// list ke bahar ka kaam → turant Self task (koi Save button nahi)
+async function hudAddExtra(){
+  const el=document.getElementById('hx_new'), name=hudMyName(), d=today(); if(!el) return;
+  if(!name){ hudPickName(); return; }
   if(!tk.loaded||tk.err){ alert(tk.err||'Tasks abhi load ho rahe — 2 sec baad dobara dabao'); return; }
-  const d=today(), titles=tkSelfRows(hud.extra,tkDayList(tk.all,name,d));
-  const hasIss=hud.draft.issues.some(x=>(x||'').trim());
-  if(!titles.length&&!tkDayList(tk.all,name,d).length&&!hasIss){ alert('Kam se kam ek kaam likho.'); return; }
-  if(titles.length) await tkAdd(titles.map(title=>({title,type:'self',owner:name,start:d,due:d})));
-  hud.extra=['',''];
-  await hudMirror(); toast('Plan saved ✓'); render();
+  const titles=tkSelfRows([el.value],tkDayList(tk.all,name,d));
+  if(!titles.length){ if(el.value.trim()) toast('Ye kaam list me pehle se hai'); return; }
+  await tkAdd(titles.map(title=>({title,type:'self',owner:name,start:d,due:d}))); await hudMirror();
 }
-async function hudSubmitReport(){
-  const name=hudMyName(); if(!name){ hudPickName(); return; }
-  const d=today(), open=tkDayList(tk.all,name,d).filter(t=>!tkDayStatus(t,d).st).length;
-  if(open&&!confirm(open+' kaam pe abhi Done / Nahi hua nahi laga. Phir bhi report bhejein?')) return;
-  await hudMirror(); toast('Report submitted ✓');
+// "list dekh li" / dikkat bhejo → aaj ka standup (Plan ka point + Sheet)
+async function hudPlanOk(){
+  if(!hudMyName()){ hudPickName(); return; }
+  if(!tk.loaded||tk.err){ alert(tk.err||'Tasks abhi load ho rahe — 2 sec baad dobara dabao'); return; }
+  await hudMirror(); toast('Save ✓');
 }
 function tkMissOpen(id){ const t=tk.all.find(x=>x.id===id); if(!t) return; const cur=((t.miss&&t.miss[today()])||{}).rm||'';
   modal(`<h2>✕ Nahi hua</h2><div class="msub">${esc(t.title)}</div>
