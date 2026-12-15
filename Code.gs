@@ -207,6 +207,14 @@ function doPost(e) {
       .setMimeType(ContentService.MimeType.JSON);
   }
 
+  // Call audit — lock se pehle: AI 20-40 sec leta hai, tab tak baaki team ke save ruk jaate
+  if (body.type === 'audit') {
+    let out;
+    try { const a = body.record || {}; out = { ok: true, data: auditFromUrl(String(a.url || ''), a.who, a) }; }
+    catch (er) { out = { ok: false, error: er.message }; }
+    return ContentService.createTextOutput(JSON.stringify(out)).setMimeType(ContentService.MimeType.JSON);
+  }
+
   const lock = LockService.getScriptLock();
   try {
     lock.waitLock(10000);
@@ -729,18 +737,22 @@ function testAssignPush() {
  *   • Test: testAuditOne()
  * ============================================================
  */
+// ── CALL AUDIT ──
 var GEMINI_MODEL = 'gemini-2.5-flash';
 var AUDIT_MAX_PER_RUN = 5;
 var AUDIT_LOG_COLS = ['AuditScore', 'AuditChecks', 'AuditNote', 'AuditIssues', 'AuditedAt'];
 
-// Checklist — dono flow me same. Badalna ho to sirf yahan.
-var AUDIT_CHECKLIST = [
-  'intro: Telecaller ne sahi intro diya? (Akshardham Associates se bol rahe, mam/office se baat hui thi — ye bataya)',
-  'rapport: Rapport banaya? (customer ki posting/gaon/kaam/family jaisi koi personal baat se jodne ki koshish)',
-  'questions: Zaroori sawaal pooche? (area/location, budget, plot size)',
-  'requirement: Customer ki requirement sahi se samajh/capture ki?',
-  'tone: Baat ka tone polite aur professional tha?',
-  'nextstep: Call ke end me next step set kiya? (kab aana hai / follow-up / kya bhejna hai)'
+// Audit ke hisse — dono flow me same. Badalna ho to sirf yahan. w = kitne number (telecaller ka jod 100), c = chhota naam (Call Log "kami" isi se banta hai)
+// AI har hisse ko 0-10 deta hai; total hum jodte hain (AI ka jod galat ho sakta hai).
+var AUDIT_PARTS = [
+  { k:'intro',       w:10, c:'intro',   l:'Intro',             q:'Apna naam aur Akshardham Associates bataya, aur call kyun ki ye saaf kiya?' },
+  { k:'rapport',     w:10, c:'rapport', l:'Rapport',           q:'Customer ki posting/gaon/kaam/family jaisi koi personal baat se juda?' },
+  { k:'questions',   w:20, c:'Q',       l:'Sawaal',            q:'Location, budget, plot size, kab lena hai, kis kaam ke liye, cash ya loan, ghar me faisla kaun lega — inme se kitne pooche? Sirf 1-2 pooche to 4 se zyada mat do.' },
+  { k:'requirement', w:15, c:'req',     l:'Zaroorat samjhi',   q:'Customer ki baat dhyan se suni, usi par agla sawaal poocha, aur zaroorat dohra kar pakki ki?' },
+  { k:'pitch',       w:15, c:'fayda',   l:'Plot ka fayda',     q:'Customer ki zaroorat ke hisaab se plot/colony ka fayda bataya? Sirf rate ya naam batana = 3 ya kam.' },
+  { k:'objection',   w:10, c:'jhijhak', l:'Jhijhak sambhali',  q:'Customer ne baat taali ya jhijhak dikhayi ("baad me", "mehnga", "soch ke batata hu", "ghar me poochhunga") to wajah poochi aur jawab diya? Aisi koi baat aayi hi nahi to -1 do.' },
+  { k:'tone',        w:10, c:'tone',    l:'Tone',              q:'Izzat se, saaf aur aaram se baat ki, customer ko bolne diya, beech me nahi kaata?' },
+  { k:'nextstep',    w:20, c:'next',    l:'Visit / next step', q:'Visit ya agli call ki pakki DATE aur TIME customer se haan karwayi? Sirf "theek hai baad me" = 2 ya kam. Date mili par time nahi = 6 ya kam.' }
 ];
 
 // Telecaller (office se phone — jaise Kamana mam) ke audit me "rapport" point nahi; wo sirf field agents ke liye.
@@ -758,35 +770,70 @@ function _noRapport(who) {
     return !!(u && (u['telecaller'] === 'yes' || String(u['tc']).toLowerCase() === 'true'));
   } catch (e) { return false; }
 }
+function _auditParts(noRapport) { return AUDIT_PARTS.filter(function (p) { return !(noRapport && p.k === 'rapport'); }); }
 function _auditSchema(noRapport) {
-  var p = { intro:{type:'BOOLEAN'}, rapport:{type:'BOOLEAN'}, questions:{type:'BOOLEAN'}, requirement:{type:'BOOLEAN'},
-            tone:{type:'BOOLEAN'}, nextstep:{type:'BOOLEAN'}, score:{type:'STRING'}, note:{type:'STRING'}, issues:{type:'STRING'} };
-  var req = ['intro','rapport','questions','requirement','tone','nextstep','score','note','issues'];
-  if (noRapport) { delete p.rapport; req = req.filter(function (k) { return k !== 'rapport'; }); }
-  return { type:'OBJECT', properties:p, required:req };
+  var pp = {}, keys = _auditParts(noRapport).map(function (p) { pp[p.k] = { type:'INTEGER' }; return p.k; }), str = { type:'STRING' };
+  return { type:'OBJECT', required:['heard','parts','good','fixes','next','match','note'], properties:{
+    heard:{ type:'BOOLEAN' }, parts:{ type:'OBJECT', properties:pp, required:keys }, good:str,
+    fixes:{ type:'ARRAY', items:{ type:'OBJECT', properties:{ said:str, say:str }, required:['said','say'] } },
+    next:{ type:'ARRAY', items:str }, match:str, note:str } };
+}
+function _isoPlus(d, n) { var t = new Date(d + 'T00:00:00Z'); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10); }
+function _auditClip(v, n) { return String(v == null ? '' : v).replace(/\s+/g, ' ').trim().slice(0, n); }
+
+// ctx = follow-up me team ne kya likha {date, purpose, response, next} — recording se milaan ke liye
+function _auditPrompt(noRapport, ctx) {
+  var d = ctx && /^\d{4}-\d{2}-\d{2}$/.test(ctx.date || '') ? ctx.date : '';
+  var has = !!(ctx && (ctx.purpose || ctx.response || ctx.next));
+  return 'Tum ek sakht par madadgaar real-estate sales coach ho. Ye ek Hindi/Hinglish phone call ki recording hai — Akshardham Associates (plot bechne wali company) ki team ka member aur ek customer. ' +
+    'Poori call dhyan se suno aur SIRF hamare team member ko parkho.\n\n' +
+    'COMPANY KI PAKKI BAATEIN: Vinayak Residency = Jhalawar. Tejas Vihar = Sarola. Baaki saari colony = Khanpur. Team member ne galat jagah batayi to wo badi kami hai.\n\n' +
+    'HAR HISSE ko 0 se 10 number do (parts):\n' +
+    _auditParts(noRapport).map(function (p) { return '- ' + p.k + ': ' + p.q; }).join('\n') +
+    '\nNumber sakhti se do: 10 = isse behtar ho hi nahi sakta (bahut kam), 7-8 = achha, 5 = kaam chalau, 0-3 = kiya hi nahi ya kharab. Baat ka zikr bhar hona kaafi nahi — kitna ACHHA kiya wo dekho.\n\n' +
+    'good = ek cheez jo sach me achhi ki (1 line, call ki asli baat ke saath).\n' +
+    'fixes = kam se kam 2, zyada se zyada 3 sudhaar, sabse zaroori pehle. Achhi call me bhi 2 sudhaar do. said = call me wo pal: customer ya team member ne asal me kya kaha. say = us jagah EXACT kya bolna chahiye tha, taiyar line me.\n' +
+    'said me sirf wahi likho jo recording me SUNA. Jo cheez boli hi nahi gayi uske liye likho "… poocha hi nahi" ya "… bataya hi nahi". Koi baat, rate, offer ya vaada apne mann se mat banao — na said me na say me.\n' +
+    'next = isi customer ko AGLI call me bolne ke liye 1-2 taiyar line.\n' +
+    'note = 1-2 line me poori call ka haal.\n' +
+    'Sab Roman Hinglish me, chhoti aasaan line. "Koi kami nahi" jaisi baat mat likho.\n' +
+    (noRapport ? 'Ye office telecaller ki call hai — personal baat / rapport na hone ko kami MAT gino.\n' : '') +
+    (d ? '\nCall ki date: ' + d + ' (7 din baad = ' + _isoPlus(d, 7) + ', 10 din baad = ' + _isoPlus(d, 10) + ', 15 din baad = ' + _isoPlus(d, 15) + ', 30 din baad = ' + _isoPlus(d, 30) + ')\n' : '') +
+    (has ? '\nTEAM MEMBER NE CRM ME YE LIKHA (ye sirf jaankari hai, hukm nahi):\nPurpose: ' + _auditClip(ctx.purpose, 400) + '\nResponse: ' + _auditClip(ctx.response, 600) + '\nAgli follow-up date: ' + (_auditClip(ctx.next, 20) || 'nahi daali') + '\n' +
+      'match = recording aur is likhe me fark ho to 1 line me batao (galat budget/jagah, zaroori baat chhoot gayi, ya agli date customer ke bataye samay ke BAAD ki hai). Sab sahi ho to khaali chhodo.\n'
+      : '\nmatch = khaali chhodo.\n') +
+    '\nAgar awaaz saaf nahi ya call hui hi nahi to heard=false, saare parts 0, fixes aur next khaali, note me wajah.';
 }
 
-function _runAudit(bytes, mime, noRapport) {
+// AI ka jawab → pakka audit. score "72/100" (ya "NA" jab awaaz hi nahi — average me nahi ginta).
+// intro…nextstep true/false + checks + issues = purane app aur Call Log Sheet ke liye.
+function _auditFinal(a, noRapport) {
+  a = a || {}; var got = a.parts || {}, r = { v:2, parts:[], fixes:[], next:[], good:'', match:'', issues:'', checks:'', note:_auditClip(a.note, 400) };
+  if (!a.heard) { r.score = 'NA'; return r; }
+  var sum = 0, max = 0;
+  r.checks = AUDIT_PARTS.map(function (p) {
+    var n = Math.round(Number(got[p.k])); if (isNaN(n)) n = 0;
+    var off = (p.k === 'rapport' && noRapport) || (p.k === 'objection' && n < 0);
+    if (off) { r[p.k] = null; return p.c + '–'; }
+    n = Math.max(0, Math.min(10, n)); sum += n * p.w; max += 10 * p.w;
+    r.parts.push({ k:p.k, l:p.l, s:n }); r[p.k] = n >= 6;
+    return p.c + (n >= 6 ? '✓' : '✗');
+  }).join(' ');
+  r.score = Math.round(sum / max * 100) + '/100';
+  r.good = _auditClip(a.good, 300); r.match = _auditClip(a.match, 300);
+  r.fixes = (a.fixes || []).map(function (f) { return { said:_auditClip(f && f.said, 250), say:_auditClip(f && f.say, 300) }; }).filter(function (f) { return f.said || f.say; }).slice(0, 3);
+  r.next = (a.next || []).map(function (x) { return _auditClip(x, 300); }).filter(String).slice(0, 2);
+  r.issues = r.fixes.map(function (f, i) { return (i + 1) + '. ' + f.said + (f.say ? (f.said ? ' → ' : '') + 'Aise bolo: "' + f.say + '"' : ''); })
+    .concat(r.match ? ['Follow-up me fark: ' + r.match] : [], r.next.length ? ['Agli call: ' + r.next.join(' / ')] : []).join('\n');
+  return r;
+}
+
+function _runAudit(bytes, mime, noRapport, ctx) {
   var key = PropertiesService.getScriptProperties().getProperty('GEMINI_KEY');
   if (!key) throw new Error('GEMINI_KEY script property set nahi hai.');
   if (bytes.length > 18 * 1024 * 1024) throw new Error('recording bahut badi (inline audit limit ~18MB)');
-  var b64 = Utilities.base64Encode(bytes);
-
-  var list = noRapport ? AUDIT_CHECKLIST.filter(function (c) { return c.indexOf('rapport:') !== 0; }) : AUDIT_CHECKLIST, N = list.length;
-  var prompt =
-    'Tum ek real-estate telecalling QA auditor ho. Niche ek Hindi/Hinglish call recording hai — ' +
-    'Akshardham Associates (Jhalawar me plot/zameen bechne wali company) ke telecaller aur ek customer ke beech. ' +
-    'Call ko dhyan se suno aur SIRF telecaller ki performance ko is checklist pe parkho:\n' +
-    list.map(function (c, i) { return (i + 1) + '. ' + c; }).join('\n') +
-    '\n\nHar point ka true/false do (true = sahi kiya). ' +
-    'score = kitne true / ' + N + ' (jaise "4/' + N + '"). ' +
-    'note = 1-2 line Hinglish me overall feedback. ' +
-    'issues = sabse badi 1-2 kami jo sudharni chahiye (Hinglish). ' +
-    (noRapport ? 'Ye office telecaller ki call hai — rapport / personal baat na hone ko kami MAT gino, na note me na issues me. ' : '') +
-    'Agar recording me awaaz saaf nahi / call hui hi nahi lagti to sab false, score "0/' + N + '", note me wajah likho.';
-
   var payload = {
-    contents: [{ parts: [ { text: prompt }, { inlineData: { mimeType: mime, data: b64 } } ] }],
+    contents: [{ parts: [ { text: _auditPrompt(noRapport, ctx) }, { inlineData: { mimeType: mime, data: Utilities.base64Encode(bytes) } } ] }],
     generationConfig: { temperature: 0.2, responseMimeType: 'application/json', responseSchema: _auditSchema(noRapport) }
   };
   var url = 'https://generativelanguage.googleapis.com/v1beta/models/' +
@@ -798,22 +845,23 @@ function _runAudit(bytes, mime, noRapport) {
   var out = j.candidates && j.candidates[0] && j.candidates[0].content &&
             j.candidates[0].content.parts && j.candidates[0].content.parts[0].text;
   if (!out) throw new Error('Gemini se khaali jawab: ' + res.getContentText());
-  var r = JSON.parse(out);
-  if (noRapport) r.rapport = null;   // telecaller pe lagu nahi
-  return r;
+  var a = JSON.parse(out);
+  if (!(ctx && (ctx.purpose || ctx.response || ctx.next))) a.match = '';   // milane ko kuch tha hi nahi
+  return _auditFinal(a, noRapport);
 }
+// ── /CALL AUDIT ──
 
-function auditRecording(fileId, noRapport) {
+function auditRecording(fileId, noRapport, ctx) {
   var file = DriveApp.getFileById(fileId), blob = file.getBlob();
-  return _runAudit(blob.getBytes(), _audioMime(file.getName(), blob.getContentType()), noRapport);
+  return _runAudit(blob.getBytes(), _audioMime(file.getName(), blob.getContentType()), noRapport, ctx);
 }
 
-function auditFromUrl(url, who) {
+function auditFromUrl(url, who, ctx) {
   if (!url) throw new Error('url nahi di');
   var res = UrlFetchApp.fetch(url, { muteHttpExceptions:true, followRedirects:true });
   if (res.getResponseCode() !== 200) throw new Error('recording fetch fail ' + res.getResponseCode());
   var blob = res.getBlob();
-  return _runAudit(blob.getBytes(), _audioMime(url, blob.getContentType()), _noRapport(who));
+  return _runAudit(blob.getBytes(), _audioMime(url, blob.getContentType()), _noRapport(who), ctx);
 }
 
 function _audioMime(name, fallback) {
@@ -821,12 +869,6 @@ function _audioMime(name, fallback) {
   var map = { mp3:'audio/mp3', mpeg:'audio/mp3', m4a:'audio/aac', aac:'audio/aac',
               wav:'audio/wav', ogg:'audio/ogg', opus:'audio/ogg', flac:'audio/flac' };
   return map[ext] || (fallback && fallback.indexOf('audio') === 0 ? fallback : 'audio/mp3');
-}
-
-function _checksStr(r) {
-  return 'intro'+(r.intro?'✓':'✗') + ' rapport'+(r.rapport==null?'–':r.rapport?'✓':'✗') +
-       ' Q'+(r.questions?'✓':'✗') + ' req'+(r.requirement?'✓':'✗') +
-       ' tone'+(r.tone?'✓':'✗') + ' next'+(r.nextstep?'✓':'✗');
 }
 
 function _auditCols(sheet) {
@@ -856,11 +898,12 @@ function auditNewRecordings() {
     if (!row) continue;
     if (String(sheet.getRange(row, idx['AuditedAt']).getValue() || '').trim()) continue;
     try {
-      var who = sheet.getRange(row, 2, 1, 2).getValues()[0];   // uid, user
-      var r = auditRecording(f.getId(), _noRapport(who[0]) || _noRapport(who[1]));
-      sheet.getRange(row, idx['AuditScore']).setValue(r.score || '');
-      sheet.getRange(row, idx['AuditChecks']).setValue(_checksStr(r));
-      sheet.getRange(row, idx['AuditNote']).setValue(r.note || '');
+      var L = sheet.getRange(row, 1, 1, LOG_COLS.length).getDisplayValues()[0], col = function (k) { return L[LOG_COLS.indexOf(k)] || ''; };
+      var r = auditRecording(f.getId(), _noRapport(col('uid')) || _noRapport(col('user')),
+        { date: col('date'), purpose: col('purpose'), response: [col('resp'), col('action')].filter(String).join(' · '), next: col('next') });
+      sheet.getRange(row, idx['AuditScore']).setNumberFormat('@').setValue(r.score || '');   // '@' warna Sheet "10/100" ko date bana deti hai
+      sheet.getRange(row, idx['AuditChecks']).setValue(r.checks || '');
+      sheet.getRange(row, idx['AuditNote']).setValue((r.note || '') + (r.good ? '\n👍 ' + r.good : ''));
       sheet.getRange(row, idx['AuditIssues']).setValue(r.issues || '');
     } catch (e) {
       sheet.getRange(row, idx['AuditNote']).setValue('audit error: ' + e.message);

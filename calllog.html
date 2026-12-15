@@ -895,12 +895,12 @@ function entryHTML(l){
   const recBtn=l.hasRec?`<button class="mini rec" onclick="playRec('${l.id}',this)">▶ Recording<\/button>`:'';
   let audHTML='';
   if(l.audScore){
-    const an=parseInt(l.audScore)||0, ac=an>=5?'#16a34a':(an>=3?'#d97706':'#dc2626');
+    const ac=_audCol(_audPct(l.audScore));
     audHTML=`<div style="border:1px solid var(--line);border-left:3px solid ${ac};border-radius:8px;padding:7px 9px;margin-top:8px;font-size:12px">
-      <div style="font-weight:700;color:${ac}">🎧 AI Audit · ${esc(l.audScore)}<\/div>
+      <div style="font-weight:700;color:${ac}">🎧 AI Audit · ${l.audScore==='NA'?'awaaz saaf nahi':esc(l.audScore)}<\/div>
       ${l.audChecks?`<div style="color:var(--muted);margin-top:3px">${esc(l.audChecks)}<\/div>`:''}
-      ${l.audNote?`<div style="margin-top:4px">📝 ${esc(l.audNote)}<\/div>`:''}
-      ${l.audIssues?`<div style="margin-top:3px;color:${ac}">⚠ ${esc(l.audIssues)}<\/div>`:''}<\/div>`;
+      ${l.audNote?`<div style="margin-top:4px;white-space:pre-line">📝 ${esc(l.audNote)}<\/div>`:''}
+      ${l.audIssues?`<div style="margin-top:6px;white-space:pre-line">🔧 ${esc(l.audIssues)}<\/div>`:''}<\/div>`;
   }
   return `<div class="entry"><div class="r1"><div style="display:flex;gap:11px;min-width:0">
     <div class="av">${initials(l.name)}<\/div><div style="min-width:0"><div class="nm">${esc(l.name)||'—'}<\/div>${l.mob?`<div class="mb">📱 ${esc(l.mob)}<\/div>`:''}<\/div>
@@ -915,11 +915,16 @@ function entryHTML(l){
 }
 
 // ── AI Audit — team summary report (admin) ──
+// ── AUDIT PCT ──  "72/100" / purana "4/5" → %; "NA" (awaaz nahi) → -1
+function _audPct(s){ const m=String(s||'').match(/(\d+)\s*\/\s*(\d+)/); return m&&+m[2]?(+m[1])/(+m[2])*100:-1; }
+function _audCol(p){ return p<0?'#94a3b8':(p>=80?'#16a34a':(p>=50?'#d97706':'#dc2626')); }
 function auditAgg(){
-  const LBL={intro:'Intro',rapport:'Rapport',Q:'Sawaal',req:'Requirement',tone:'Tone',next:'Next-step'};
+  const LBL={intro:'Intro',rapport:'Rapport',Q:'Sawaal',req:'Zaroorat samajhna',fayda:'Plot ka fayda',jhijhak:'Jhijhak sambhalna',tone:'Tone',next:'Visit / next step'};
   const g={};
-  myLogs().filter(l=>l.audScore&&/\d/.test(l.audScore)).forEach(l=>{
-    const uid=l.uid||'?', sc=parseInt(l.audScore)||0;
+  let L=myLogs().filter(l=>_audPct(l.audScore)>=0);
+  const nv=L.filter(l=>/\/\s*100$/.test(l.audScore)); if(nv.length) L=nv;   // purane haan/na wale number dheele the — naye ke saath jodna galat tulna
+  L.forEach(l=>{
+    const uid=l.uid||'?', sc=_audPct(l.audScore);
     if(!g[uid])g[uid]={uid,n:0,sum:0,fail:{}};
     g[uid].n++; g[uid].sum+=sc;
     (l.audChecks||'').split(/\s+/).forEach(tok=>{
@@ -938,17 +943,17 @@ function showAuditReport(){
   document.getElementById('auditReportTitle').textContent=isAdmin()?'🎧 AI Call Audit — Team':'🎧 Meri Call Audit';
   if(!rows.length){ body.innerHTML='<p class="pagesub" style="padding:10px 4px">Abhi koi audited call nahi mili. Pehle recordings audit hone do.</p>'; }
   else body.innerHTML=rows.map((r,i)=>{
-    const col=r.avg>=5?'#16a34a':(r.avg>=3?'#d97706':'#dc2626');
+    const col=_audCol(r.avg);
     return `<div style="display:flex;align-items:center;gap:12px;padding:11px 4px;border-bottom:1px solid var(--line)">
       <div style="flex:1;min-width:0"><div style="font-weight:700">${i+1}. ${esc(r.name)}<\/div>
         <div class="mb" style="color:var(--muted);font-size:12px">${r.n} calls · kami: ${esc(r.worst)}<\/div><\/div>
-      <div style="font-weight:800;font-size:18px;color:${col}">${r.avg.toFixed(1)}/6<\/div><\/div>`;
+      <div style="font-weight:800;font-size:18px;color:${col}">${Math.round(r.avg)}/100<\/div><\/div>`;
   }).join('');
   openModal('auditReportModal');
 }
 function auditReportText(rows,dateStr){
   let t='🎧 *AI Call Audit Report*\n'+dateStr+'\n\n';
-  rows.forEach((r,i)=>{ t+=(i+1)+'. '+r.name+' — '+r.avg.toFixed(1)+'/6 ('+r.n+' calls) · kami: '+r.worst+'\n'; });
+  rows.forEach((r,i)=>{ t+=(i+1)+'. '+r.name+' — '+Math.round(r.avg)+'/100 ('+r.n+' calls) · kami: '+r.worst+'\n'; });
   return t+'\nPer-call detail app ke Logs me dekhein.';
 }
 function _auditCanvas(rows,dateStr){
@@ -964,8 +969,8 @@ function _auditCanvas(rows,dateStr){
     if(i%2){x.fillStyle='#f1f5f9'; x.fillRect(0,y-32,W,rowH);}
     x.fillStyle='#0f172a'; x.font='bold 18px Arial'; x.textAlign='left'; x.fillText((i+1)+'. '+r.name,pad,y-4);
     x.fillStyle='#64748b'; x.font='13px Arial'; x.fillText(r.n+' calls · kami: '+r.worst,pad,y+16);
-    x.fillStyle=r.avg>=5?'#16a34a':(r.avg>=3?'#d97706':'#dc2626');
-    x.font='bold 22px Arial'; x.textAlign='right'; x.fillText(r.avg.toFixed(1)+'/6',W-pad,y+4);
+    x.fillStyle=_audCol(r.avg);
+    x.font='bold 22px Arial'; x.textAlign='right'; x.fillText(Math.round(r.avg)+'/100',W-pad,y+4);
   });
   return c;
 }

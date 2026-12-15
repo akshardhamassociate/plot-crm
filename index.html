@@ -515,8 +515,8 @@ const HELP=[
              en:{t:'Login',s:['Open the app.','Enter your email and password.','Tap "Sign in". Get the password from admin.']}},
  {icon:'➕',hi:{t:'नई लीड जोड़ना',s:['नीचे "Add Lead" दबाएँ। नाम और मोबाइल ज़रूरी हैं।','✨ AI से भरो: बस बोलें या लिखें — "रमेश शर्मा 98765 43210, झालावाड़ में 2 बीघा, बजट 20-25 लाख" → "Form bharo" → फॉर्म अपने आप भर जाएगा, जाँचकर Save करें।','"Also assign to" में किसी साथी को जोड़ें तो उसे भी नोटिफिकेशन जाएगा।']},
              en:{t:'Add a lead',s:['Tap "Add Lead". Name and mobile are required.','✨ Fill with AI: just speak or type the details → "Form bharo" → the form fills itself; check and Save.','"Also assign to" adds a teammate (they get a notification too).']}},
- {icon:'📞',hi:{t:'लीड पर काम',s:['किसी लीड पर टैप करें → पूरी जानकारी खुलेगी।','Call / WhatsApp — सीधे कॉल या मैसेज।','WhatsApp Template — तैयार मैसेज (पहली बातचीत, साइट विज़िट, रेट, बुकिंग…), नाम-कॉलोनी अपने आप भरते हैं।','✨ Message banao — AI ग्राहक के हिसाब से मैसेज लिख देगा।','💬 Reply aaya — ग्राहक का जवाब पेस्ट करें, AI बताएगा मतलब और आगे क्या बोलें।','🎧 Audit — कॉल रिकॉर्डिंग की AI जाँच। 🔔 Tag karo — किसी साथी को इस लीड पर बुलाएँ।']},
-             en:{t:'Working a lead',s:['Tap a lead → full details open.','Call / WhatsApp buttons.','WhatsApp Template — ready messages; name and colony fill in automatically.','✨ Message banao — AI writes a message for this customer.','💬 Reply aaya — paste the customer reply, AI explains it and suggests what to say.','🎧 Audit — AI check of the call recording. 🔔 Tag karo — call a teammate onto this lead.']}},
+ {icon:'📞',hi:{t:'लीड पर काम',s:['किसी लीड पर टैप करें → पूरी जानकारी खुलेगी।','Call / WhatsApp — सीधे कॉल या मैसेज।','WhatsApp Template — तैयार मैसेज (पहली बातचीत, साइट विज़िट, रेट, बुकिंग…), नाम-कॉलोनी अपने आप भरते हैं।','✨ Message banao — AI ग्राहक के हिसाब से मैसेज लिख देगा।','💬 Reply aaya — ग्राहक का जवाब पेस्ट करें, AI बताएगा मतलब और आगे क्या बोलें।','🎧 Audit — AI कॉल सुनकर 100 में से नंबर देता है, और बताता है कहाँ क्या बोलना चाहिए था। 🔔 Tag karo — किसी साथी को इस लीड पर बुलाएँ।']},
+             en:{t:'Working a lead',s:['Tap a lead → full details open.','Call / WhatsApp buttons.','WhatsApp Template — ready messages; name and colony fill in automatically.','✨ Message banao — AI writes a message for this customer.','💬 Reply aaya — paste the customer reply, AI explains it and suggests what to say.','🎧 Audit — AI listens to the call, scores it out of 100 and shows what to say better. 🔔 Tag karo — call a teammate onto this lead.']}},
  {icon:'🔁',hi:{t:'फॉलो-अप (हर कॉल के बाद ज़रूरी)',s:['लीड में "Add Follow-up" दबाएँ।','क्या बात हुई, कॉल का नतीजा, अगली तारीख, अगला कदम, नया स्टेटस भरें।','कॉल रिकॉर्डिंग / फोटो सबूत भी लगा सकते हैं।','अगली तारीख डालेंगे तो उसी दिन लीड Today में अपने आप आएगी।','साइट विज़िट हो जाए तो "Site visit report" भरें। Booked करने पर प्लॉट और वैल्यू ज़रूर भरें।']},
              en:{t:'Follow-up (after every call)',s:['In the lead, tap "Add Follow-up".','Fill what was said, call result, next date, next action, new status.','You can attach the call recording / a proof photo.','The next date puts the lead in Today on that day.','After a site visit fill "Site visit report". When Booked, fill plots and value.']}},
  {icon:'⏰',hi:{t:'Today, Reminders, Board, Colonies',s:['Today — आज के फॉलो-अप।','Reminders — नई लीड + जिनकी तारीख निकल गई (लाल = देर)। रोज़ ख़ाली करें।','Board — लीड्स स्टेज के हिसाब से कॉलम में।','Colonies — हर कॉलोनी की लीड्स एक जगह। 🔎 Search से नाम / नंबर ढूँढें।']},
@@ -760,17 +760,17 @@ async function _jsonp(url){ const tok=await _idt(); return new Promise((res,rej)
   s.src=url+(url.includes('?')?'&':'?')+'callback='+cb+'&t='+Date.now()+'&idt='+encodeURIComponent(tok);
   document.body.appendChild(s);
 });}
-function _ckStr(r){ return 'intro'+(r.intro?'✓':'✗')+' rapport'+(r.rapport==null?'–':r.rapport?'✓':'✗')+' Q'+(r.questions?'✓':'✗')+' req'+(r.requirement?'✓':'✗')+' tone'+(r.tone?'✓':'✗')+' next'+(r.nextstep?'✓':'✗'); }
 // recUrl ko audit karke lead (ya uske followup) pe save karo. fuId diya to wahi followup, warna lead-level.
 async function auditRec(leadId, recUrl, fuId){
   if(!AUDIT_URL || !recUrl) return false;
   try{
     const L0 = leads.find(x=>x.id===leadId), fu0 = fuId&&L0 ? (L0.followUps||[]).find(f=>f.id===fuId) : null;
     const who = (fu0&&fu0.by) || (L0&&ownerOf(L0)) || '';   // telecaller (Kamana mam) ke audit me rapport point nahi lagta
-    const r = await _jsonp(AUDIT_URL + (AUDIT_URL.includes('?')?'&':'?') + 'audit=' + encodeURIComponent(recUrl) + '&who=' + encodeURIComponent(who));
-    if(!r || r.error) return false;
+    const rec = { url:recUrl, who, date:(fu0&&fu0.date)||'', purpose:(fu0&&fu0.purpose)||'', response:(fu0&&[fu0.response,fu0.nextAction].filter(Boolean).join(' · '))||'', next:(fu0&&fu0.nextDate)||'' };
+    const j = await (await fetch(AUDIT_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({type:'audit',record:rec,idt:await _idt()})})).json();
+    const r = j&&j.ok&&j.data; if(!r || !r.score) return false;
     const L = leads.find(x=>x.id===leadId); if(!L) return false;
-    const a = { score:r.score||'', checks:_ckStr(r), note:r.note||'', issues:r.issues||'' };
+    const a = { v:2, score:r.score, note:r.note||'', parts:(r.parts||[]).map(p=>({l:p.l,s:p.s})), good:r.good||'', fixes:r.fixes||[], next:r.next||[], match:r.match||'' };
     if(fuId){ const fu=(L.followUps||[]).find(f=>f.id===fuId); if(!fu) return false; fu.audit=a; }
     else L.audit=a;
     await putLead(L);
@@ -827,18 +827,34 @@ async function manualAudit(leadId, fuId, btn){
   if(!L) return;
   const recUrl = fuId ? ((L.followUps||[]).find(f=>f.id===fuId)||{}).rec : L.rec;
   if(!recUrl){ alert('Recording nahi mili'); return; }
-  if(btn){ btn.disabled=true; btn.textContent='⏳ ho raha…'; }
+  if(btn){ btn.disabled=true; btn.textContent='⏳ sun raha hai… 1 minute tak'; }
   const ok = await auditRec(L.id, recUrl, fuId);
   if(!ok && btn){ btn.disabled=false; btn.textContent='🎧 Audit'; alert('Audit nahi ho payi — dobara try karo'); }
 }
 function auditBox(a){
   if(!a||!a.score) return '';
+  const box=(c,h)=>`<div style="border:1px solid var(--line);border-left:3px solid ${c};border-radius:8px;padding:9px 11px;margin:8px 0;font-size:13px;line-height:1.5">${h}</div>`;
+  if(a.score==='NA') return box('#94a3b8',`<div style="font-weight:700;color:#475569">🎧 AI Audit nahi ho paya</div><div>${esc(a.note||'Awaaz saaf nahi thi')}</div>`);
   const m=String(a.score).match(/(\d+)\s*\/\s*(\d+)/), q=m?(+m[1])/(+m[2]||6):(parseInt(a.score)||0)/6, c=q>=0.8?'#16a34a':(q>=0.5?'#d97706':'#dc2626');   // 4/5 aur 5/6 dono hare
-  return `<div style="border:1px solid var(--line);border-left:3px solid ${c};border-radius:8px;padding:7px 9px;margin:8px 0;font-size:12px">
-    <div style="font-weight:700;color:${c}">🎧 AI Audit · ${esc(a.score)}</div>
+  const head=`<div style="font-weight:700;color:${c}">🎧 AI Audit · ${esc(a.score)}</div>`;
+  if(a.v!==2) return box(c,`${head}
     ${a.checks?`<div class="tiny" style="margin-top:3px">${esc(a.checks)}</div>`:''}
     ${a.note?`<div style="margin-top:4px">📝 ${esc(a.note)}</div>`:''}
-    ${a.issues?`<div style="margin-top:3px;color:${c}">⚠ ${esc(a.issues)}</div>`:''}</div>`;
+    ${a.issues?`<div style="margin-top:3px;color:${c}">⚠ ${esc(a.issues)}</div>`:''}`);
+  const chip=p=>{ const k=p.s>=8?['#166534','#dcfce7']:(p.s>=5?['#92400e','#fef3c7']:['#991b1b','#fee2e2']);
+    return `<span style="color:${k[0]};background:${k[1]};border-radius:6px;padding:2px 7px;font-size:12px;font-weight:600;white-space:nowrap">${esc(p.l)} ${esc(p.s)}/10</span>`; };
+  const sec=(t,h)=>`<div style="margin-top:9px"><b>${t}</b>${h}</div>`;
+  return box(c,`${head}
+    <div style="display:flex;flex-wrap:wrap;gap:5px;margin-top:6px">${(a.parts||[]).map(chip).join('')}</div>
+    ${a.note?`<div style="margin-top:8px">📝 ${esc(a.note)}</div>`:''}
+    ${a.good?sec('👍 Achha kiya',`<div>${esc(a.good)}</div>`):''}
+    ${(a.fixes||[]).length?sec('🔧 Aise aur achha hoga',a.fixes.map((f,i)=>`<div style="margin-top:5px">${i+1}. ${esc(f.said)}${f.say?`<div style="background:var(--bg);border-radius:6px;padding:5px 8px;margin-top:3px"><b>Aise bolo:</b> “${esc(f.say)}”</div>`:''}</div>`).join('')):''}
+    ${a.match?sec('⚠ Follow-up me fark',`<div style="color:#b45309">${esc(a.match)}</div>`):''}
+    ${(a.next||[]).length?sec('📞 Agli call me bolo',a.next.map(x=>`<div>“${esc(x)}”</div>`).join('')):''}`);
+}
+function auditBtn(rec,a,leadId,fuId){   // naya audit, ya purane haan/na wale ko naye tareeke se dobara
+  if(!rec||(a&&a.v===2&&a.score!=='NA')) return '';
+  return `<button class="btn ghost sm" style="margin:4px 0 2px" onclick="manualAudit(${leadId?`'${leadId}'`:'null'},${fuId?`'${fuId}'`:'null'},this)">🎧 ${a&&a.score?'Dobara audit karo':'Audit'}</button>`;
 }
 // Recorded audio Blob → Cloudinary (Saathi agent ke liye), playable URL wapas
 async function uploadBlob(blob, name){
@@ -1714,7 +1730,7 @@ function detailHTML(){
         ${kv('Preferred plot',L.plot)}${kv('Lead source',L.source + (L.agent?` (${L.agent})`:''))}
         ${kv('Owner',ownerOf(L))}${assignedExtra(L).length?kv('Assigned',assignedExtra(L).join(', ')):''}${kv('Added on',fmtDate(L.createdAt))}${kv('Added by', L.createdByName||(L.createdBy?L.createdBy.split('@')[0]:'')||'Purani lead')}
         ${(L.rec||L.photo)?`<div style="padding:10px 0 6px">${attHTML(L.rec,IC.mic,'Recording')}${attHTML(L.photo,IC.cam,'Photo')}</div>`:''}
-        ${(L.rec && !(L.audit&&L.audit.score))?`<button class="btn ghost sm" style="margin:2px 0 8px" onclick="manualAudit('${L.id}',null,this)">🎧 Audit</button>`:''}
+        ${auditBtn(L.rec,L.audit,L.id,null)}
         ${auditBox(L.audit)}
       </div>
 
@@ -1771,7 +1787,7 @@ function fuCard(fu){
     ${fu.response?`<div class="fu-line"><b>Response:</b> ${esc(fu.response)}</div>`:''}
     ${fu.nextDate?`<div class="fu-line"><b>Next:</b> ${fmtDate(fu.nextDate)}${fu.nextAction?' · '+esc(fu.nextAction):''}</div>`:''}
     ${atts?`<div>${atts}</div>`:''}
-    ${(fu.rec && !(fu.audit&&fu.audit.score))?`<button class="btn ghost sm" style="margin:4px 0 2px" onclick="manualAudit(null,'${fu.id}',this)">🎧 Audit</button>`:''}
+    ${auditBtn(fu.rec,fu.audit,null,fu.id)}
     ${auditBox(fu.audit)}
   </div>`;
 }
