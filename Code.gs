@@ -1542,7 +1542,7 @@ var MPC = { id:1, meetingId:2, source:4, by:5, person:6, support:7, task:8, obje
   fn:26, rock:27, expected:29, actual:30 };
 var MP_FIRST = 2, MP_LAST = 501, MP_NCOL = 30;
 var MP_FORMULA = [1, 3, 23, 24, 25, 28];   // A (Task ID) + C, W, X, Y, AB formula — kabhi nahi likhna
-var MP_WRITES = ['task.add', 'task.status', 'task.note', 'objection.resolve', 'task.edit'];
+var MP_WRITES = ['task.add', 'task.status', 'task.note', 'objection.resolve', 'task.edit', 'weekly.save'];
 var MP_OPEN = ['Assigned', 'Accepted', 'In Progress', 'Objection'];
 var MP_TZ = '';   // sheet ka timezone (mpHandle_ bharta hai) — script aur sheet ka timezone alag ho to bhi tareekh na khiske
 var MP_MON = ['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec'];
@@ -1586,6 +1586,8 @@ function mpMe_(book, email) {
   if (!u) throw new Error('Aapka naam My Plate ki Users list me nahi hai — Admin se apna naam jodwao.');
   return { name: u.name, role: u.role, accountableTo: u.accountableTo, myFunctions: u.myFunctions };
 }
+function mpMonday_(iso) { var d = iso.split('-'), t = new Date(Date.UTC(+d[0], d[1] - 1, +d[2])); t.setUTCDate(t.getUTCDate() - (t.getUTCDay() + 6) % 7); return t.toISOString().slice(0, 10); }
+function mpPlus_(iso, n) { var d = iso.split('-'), t = new Date(Date.UTC(+d[0], d[1] - 1, +d[2] + n)); return t.toISOString().slice(0, 10); }
 function mpShort_(iso) { if (!iso) return '—'; var d = iso.split('-'); return d[2] + '-' + MP_MON[d[1] - 1].replace(/^./, function (x) { return x.toUpperCase(); }); }
 function mpPick_(list, v) { return list.filter(function (x) { return mpSame_(x, v); })[0] || ''; }
 // Objection kise dikhe: us Function ke Manager; koi nahi to Admin. Jisne objection kiya use nahi.
@@ -1631,8 +1633,10 @@ function mpAppend_(old, line) { old = mpTrim_(old); return old ? old + '\n' + li
 function mpCall_(email, action, data, env) {
   var book = env.book, now = env.now, today = mpIso_(now), last = env.last || MP_LAST, out = env.out || [];
   var me = mpMe_(book, email), admin = me.role === 'Admin';
-  if (action === 'me') { var L = mpLists_(book); me.people = L.people; me.functions = L.functions; me.monitors = L.monitors; me.rocks = L.rocks; return me; }
+  var withLists = function () { var L = mpLists_(book); me.people = L.people; me.functions = L.functions; me.monitors = L.monitors; me.rocks = L.rocks; return me; };
+  if (action === 'me') return withLists();
   var sh = book.getSheetByName('Task_Master');
+  if (action === 'weekly.get' || action === 'weekly.save') return mpWeekly_(book, sh, me, action, data, now, last);
 
   if (action === 'plate.list') {
     var scope = data.scope || 'mine';
@@ -1645,7 +1649,9 @@ function mpCall_(email, action, data, env) {
         return admin || !!t.myRole || me.myFunctions.some(function (f) { return mpSame_(f, t.fn); });
       });
     tasks.sort(function (a, b) { return (a.deadline || '9999') < (b.deadline || '9999') ? -1 : (a.deadline || '9999') > (b.deadline || '9999') ? 1 : 0; });
-    return { tasks: tasks, today: today };
+    var res = { tasks: tasks, today: today };
+    if (data.withMe) res.me = withLists();   // ek hi call me sab — app jaldi khule
+    return res;
   }
 
   if (action === 'task.add') {
@@ -1747,6 +1753,56 @@ function mpCall_(email, action, data, env) {
     return mpTask_(sh.getRange(r, 1, 1, MP_NCOL).getValues()[0], today, me);
   }
   throw new Error('Unknown action: ' + action);
+}
+// ── Weekly Review: ginti Weekly_Review tab ke formula jaisi (Task_Master se). Notes: Weekly_Notes (har hafta alag) + is hafte ke liye Weekly_Review H–K ──
+var MP_WN = ['Week Start', 'Person', 'Expected vs Actual', 'Review Notes', 'Agle hafte focus', 'Track', 'By', 'Updated'];
+function mpWeekNotes_(book) {
+  var sh = book.getSheetByName('Weekly_Notes');
+  if (!sh) { sh = book.insertSheet('Weekly_Notes'); sh.getRange(1, 1, 1, MP_WN.length).setValues([MP_WN]); }
+  var n = sh.getLastRow(), rows = n > 1 ? sh.getRange(2, 1, n - 1, MP_WN.length).getValues() : [];
+  return { sh: sh, rows: rows, find: function (wk, p) { for (var i = 0; i < rows.length; i++) if (mpIso_(rows[i][0]) === wk && mpSame_(rows[i][1], p)) return i + 2; return 0; } };
+}
+function mpWeekly_(book, sh, me, action, data, now, last) {
+  var admin = me.role === 'Admin', wk = mpMonday_(mpIso_(data.weekStart) || mpIso_(now)), we = mpPlus_(wk, 6), today = mpIso_(now);
+  if (action === 'weekly.save') {
+    if (!admin) throw new Error('Review note sirf Admin likh sakta hai.');
+    var tr = mpTrim_(data.track), person = mpTrim_(data.person);
+    if (tr !== 'On Track' && tr !== 'Off Track') throw new Error('Track: On Track ya Off Track.');
+    if (!person) throw new Error('Kiska review?');
+    var N = mpWeekNotes_(book), row = N.find(wk, person) || Math.max(N.sh.getLastRow(), 1) + 1;
+    N.sh.getRange(row, 1, 1, MP_WN.length).setValues([[mpDate_(wk), person, mpTrim_(data.ea), mpTrim_(data.note), mpTrim_(data.focus), tr, me.name, now]]);
+    var wr = book.getSheetByName('Weekly_Review');
+    if (wr && mpIso_(wr.getRange(2, 2).getValues()[0][0]) === wk) {
+      var names = wr.getRange(5, 1, 60, 1).getValues();
+      for (var i = 0; i < names.length; i++) if (mpSame_(names[i][0], person)) {
+        wr.getRange(5 + i, 8, 1, 4).setValues([[mpTrim_(data.ea), mpTrim_(data.note), mpTrim_(data.focus), tr]]);
+        if (!mpTrim_(wr.getRange(4, 11).getValues()[0][0])) wr.getRange(4, 11).setValues([['Track (app)']]);
+        break;
+      }
+    }
+    return { ok: true };
+  }
+  if (!admin && me.role !== 'Manager') throw new Error('Weekly Review sirf Admin / Manager dekh sakte hain.');
+  var ts = mpRows_(sh, last).filter(function (r) { return mpTrim_(r[0]) && mpTrim_(r[MPC.task - 1]); }).map(function (r) { return mpTask_(r, today, me); });
+  if (!admin) ts = ts.filter(function (t) { return mpSame_(t.person, me.name) || me.myFunctions.some(function (f) { return mpSame_(f, t.fn); }); });
+  var names = mpLists_(book).people.slice();
+  ts.forEach(function (t) { if (t.person && !names.some(function (n) { return mpSame_(n, t.person); })) names.push(t.person); });
+  var N2 = mpWeekNotes_(book), people = [], quiet = [];
+  names.forEach(function (name) {
+    var own = ts.filter(function (t) { return mpSame_(t.person, name); });
+    var due = own.filter(function (t) { return t.deadline >= wk && t.deadline <= we; });
+    var p = { name: name, due: due.length, doneOfDue: due.filter(function (t) { return t.status === 'Done'; }).length,
+      doneAny: own.filter(function (t) { return t.doneOn >= wk && t.doneOn <= we; }).length,
+      overdue: own.filter(function (t) { return MP_OPEN.indexOf(t.status) >= 0 && t.daysLeft != null && t.daysLeft < 0; }).length };
+    p.completion = p.due ? Math.round(p.doneOfDue / p.due * 100) : null;
+    var seen = {}, items = due.concat(own.filter(function (t) { return t.doneOn >= wk && t.doneOn <= we; })).filter(function (t) { return seen[t.id] ? false : (seen[t.id] = 1); });
+    p.items = items.map(function (t) { return { id: t.id, task: t.task, status: t.status, expected: t.expected, actual: t.actual }; });
+    var r = N2.find(wk, name), saved = r ? N2.rows[r - 2] : null;
+    p.ea = saved ? mpTrim_(saved[2]) : ''; p.note = saved ? mpTrim_(saved[3]) : ''; p.focus = saved ? mpTrim_(saved[4]) : '';
+    p.auto = !saved || !mpTrim_(saved[5]); p.track = p.auto ? (p.overdue ? 'Off Track' : 'On Track') : mpTrim_(saved[5]);
+    if (p.due || p.doneAny || p.overdue || saved) people.push(p); else if (!mpSame_(name, 'TBD') && (admin || own.length)) quiet.push(name);
+  });
+  return { weekStart: wk, weekEnd: we, today: today, people: people, quiet: quiet, canEdit: admin };
 }
 // ── /MY PLATE ──
 

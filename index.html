@@ -436,6 +436,61 @@
       min-width:15px;height:15px;border-radius:8px;display:flex;align-items:center;justify-content:center;padding:0 3px}
     .fab{bottom:calc(78px + env(safe-area-inset-bottom))!important}
   }
+  /* ── My Plate (PRD palette: navy / orange / green / red) ── */
+  .pl{--pn:#1F3864;--po:#C55A11;--pg:#2E7D32;--pr:#C62828}
+  .pl-head{background:var(--pn);color:#fff;border-radius:18px;padding:16px 16px 14px}
+  .pl-head h1{margin:0;font-size:1.3rem;font-weight:800;letter-spacing:-.01em;color:#fff}
+  .pl-sub{font-size:.78rem;opacity:.8;margin-top:2px}
+  .pl-av{width:42px;height:42px;flex:none;border-radius:50%;background:var(--po);display:grid;place-items:center;font-weight:800}
+  .pl-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:7px;margin-top:14px}
+  .pl-stat{border-radius:12px;padding:9px 4px 8px;text-align:center;background:rgba(255,255,255,.1)}
+  .pl-stat b{display:block;font-size:1.3rem;font-weight:800;font-variant-numeric:tabular-nums;line-height:1.15}
+  .pl-stat span{font-size:.66rem;opacity:.85}
+  .pl-stat.red{background:#fdecec;color:var(--pr)} .pl-stat.org{background:#fdf1e7;color:var(--po)}
+  .pl-bar{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:12px;flex-wrap:wrap}
+  .pl-sync{font-size:.72rem;color:var(--muted);display:flex;align-items:center;gap:6px}
+  .pl-sync i{width:7px;height:7px;border-radius:50%;background:var(--po);display:inline-block;animation:plp 1s ease-in-out infinite alternate}
+  @keyframes plp{to{opacity:.25}}
+  .pl-tabs{display:flex;position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line);margin:10px 0 12px}
+  .pl-tabs button{flex:1;border:0;background:none;padding:11px 0 10px;font:inherit;font-size:.84rem;font-weight:700;white-space:nowrap;color:var(--muted);border-bottom:3px solid transparent;cursor:pointer}
+  .pl-tabs button.on{color:var(--pn);border-bottom-color:var(--po)}
+  .pl-card{position:relative;background:#fff;border:1px solid var(--line);border-radius:14px;padding:13px 14px 13px 17px;margin-bottom:10px;overflow:hidden}
+  .pl-card::before{content:'';position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--s,#cbd5e1)}
+  .pl-card.wait{opacity:.6;pointer-events:none}
+  .pl-meta{display:flex;justify-content:space-between;gap:8px;align-items:center;font-size:.74rem;color:var(--muted)}
+  .pl-title{font-weight:700;margin-top:5px;line-height:1.38;font-size:.95rem;color:var(--ink)}
+  .pl-chips{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:8px;font-size:.74rem;color:var(--muted)}
+  .pl-chip{border-radius:6px;padding:2px 8px;font-size:.72rem;font-weight:700}
+  .pl-badge{font-size:.72rem;font-weight:800;border-radius:999px;padding:3px 9px}
+  .pl-badge.red{background:#fdecec;color:var(--pr)} .pl-badge.amber{background:#fef3c7;color:#92400e}
+  .pl-acts{display:flex;gap:9px;margin-top:10px;flex-wrap:wrap}
+  .pl-acts .btn{flex:1;min-height:44px}
+  .pl-note{font-size:.76rem;font-weight:700;color:var(--pn)}
+  .pl .btn{transition:transform .08s ease} .pl .btn:active{transform:scale(.97)}
+  .pl-sec{font-weight:800;color:var(--pn);margin:16px 0 8px;font-size:.92rem}
+  .pl-skel{height:92px;border-radius:14px;margin-bottom:10px;background:linear-gradient(90deg,#eceff5 0%,#f7f8fb 50%,#eceff5 100%);background-size:200% 100%;animation:plsk 1.1s linear infinite}
+  @keyframes plsk{to{background-position:-200% 0}}
+  .pl-fab{position:fixed;right:18px;bottom:86px;width:58px;height:58px;border-radius:50%;border:0;background:var(--po);color:#fff;font-size:30px;line-height:1;box-shadow:0 8px 20px -6px rgba(197,90,17,.6);cursor:pointer;z-index:40}
+  .pl-fab:focus-visible,.pl-tabs button:focus-visible{outline:2px solid var(--po);outline-offset:2px}
+  @media (min-width:900px){.pl-fab{bottom:28px;right:28px}}
+  .pl-wk{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:12px}
+  .pl-wk button{background:rgba(255,255,255,.14);color:#fff;border:0;border-radius:10px;width:40px;height:36px;font-size:1.1rem;cursor:pointer}
+  .pl-wk button:disabled{opacity:.35;cursor:default}
+  .pl-wk b{font-size:1rem}
+  .pl-num{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}
+  .pl-num div{background:#F4F6FA;border-radius:10px;padding:8px 4px;text-align:center}
+  .pl-num b{display:block;font-size:1.15rem;font-variant-numeric:tabular-nums;color:var(--pn)}
+  .pl-num span{font-size:.68rem;color:var(--muted)}
+  .pl-ea{border-top:1px solid var(--line);margin-top:11px;padding-top:4px;font-size:.82rem}
+  .pl-ea>div{padding:7px 0;border-bottom:1px dashed var(--line)} .pl-ea>div:last-child{border-bottom:0}
+  .pl-ea .k{color:var(--muted);font-size:.74rem}
+  .pl-track{font-size:.74rem;font-weight:800;padding:3px 10px;border-radius:999px;white-space:nowrap}
+  .pl-track.on{background:#E3F4E5;color:#1E6B26} .pl-track.off{background:#FDE2E1;color:#9B1C1C}
+  .pl-rev{margin-top:10px;background:#F8FAFD;border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+  .pl-rev .k{font-size:.74rem;color:var(--muted);font-weight:700}
+  .pl-hud{display:flex;flex-wrap:wrap;gap:7px;margin-top:10px}
+  .pl-hud button{border:1px solid #c9d3e6;background:#f5f8fd;color:#1F3864;border-radius:999px;padding:6px 11px;font:inherit;font-size:.78rem;font-weight:600;cursor:pointer;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  @media (prefers-reduced-motion:reduce){.pl-skel,.pl-sync i{animation:none}.pl .btn{transition:none}}
 </style>
 </head>
 <body>
@@ -2499,7 +2554,7 @@ function hudShareReport(){
 }
 
 // mode: 'plan' | 'report' (Home ke tiles se seedha) — warna 2 baje se pehle plan, baad me report
-function openHuddle(mode){ route.view='huddle'; route.id=null; hud.date=today(); hud.mine=[]; hud.items=[]; hud.draft=blankDraft(); hud.report=null; hud.editing=false; hud.execFilter='';
+function openHuddle(mode){ plWarm(); route.view='huddle'; route.id=null; hud.date=today(); hud.mine=[]; hud.items=[]; hud.draft=blankDraft(); hud.report=null; hud.editing=false; hud.execFilter='';
   hud.mode=(mode==='plan'||mode==='report')?mode:(new Date(Date.now()+5.5*3600e3).getUTCHours()<14?'plan':'report'); hud.open={}; render(); Promise.all([hudLoad(),tkLoad()]).then(hudAdopt); window.scrollTo(0,0); }
 function hudEdit(id){ const s=hud.mine.find(x=>x.id===id); if(!s) return;
   hud.draft={ date:s.date, yesterday:stdYesterday(s), tasks:stdTasks(s), issues:stdIssues(s) };
@@ -2758,7 +2813,7 @@ function tkSelfRows(lines,mine){ const seen=new Set(mine.map(t=>_tkNorm(t.title)
   lines.forEach(l=>{ const t=String(l||'').trim(), k=_tkNorm(t); if(t&&!seen.has(k)){ seen.add(k); out.push(t); } }); return out; }
 // standups doc ke liye rows (Score Board / Sheet / Saathi purane format me hi padhte hain). Purani lines jo task nahi, rehne do.
 function hudMirrorTasks(list,d,oldRows){ const have=new Set(list.map(t=>_tkNorm(t.title)));
-  return list.map(t=>{ const s=tkDayStatus(t,d); return {t:t.title,st:s.st,rm:s.rm,proof:s.proof,proofUrl:s.proofUrl}; })
+  return list.map(t=>{ const s=tkDayStatus(t,d); return Object.assign({t:t.title,st:s.st,rm:s.rm,proof:s.proof,proofUrl:s.proofUrl},t.plateId?{plate:t.plateId}:{}); })
     .concat((oldRows||[]).filter(r=>r&&r.t&&!have.has(_tkNorm(r.t))).map(r=>({t:r.t,st:r.st||'',rm:r.rm||'',proof:r.proof||'',proofUrl:r.proofUrl||''}))); }
 // aaj ke standup ki lines (Saathi ne boli / purane form se) jo abhi task nahi bani aur Done nahi → Self task banengi
 function hudOrphans(oldRows,list){ const have=new Set(list.map(t=>_tkNorm(t.title)));
@@ -2953,7 +3008,7 @@ async function tkAdd(rows){
   try{
     const b=db.batch();
     rows.forEach(r=>b.set(db.collection('tasks').doc(uid()),{title:r.title,type:r.type,owner:r.owner,ownerKey:r.owner.toLowerCase(),freq:r.freq||'',
-      start:r.start||today(),due:r.due||'',status:'open',by:me,byKey:me.toLowerCase(),byEmail:em,ts:Date.now()}));
+      start:r.start||today(),due:r.due||'',status:'open',by:me,byKey:me.toLowerCase(),byEmail:em,ts:Date.now(),...(r.plateId?{plateId:r.plateId}:{})}));
     await b.commit(); toast(rows.length+' kaam add ✓');
     const f=document.getElementById('tk_title')||document.getElementById('tk_bulk'); if(f&&f.closest('.modal-bg')) f.closest('.modal-bg').remove();   // sirf apna form — Saathi chat khuli rahe
     tk.busy=false; await tkLoad();
@@ -3051,11 +3106,17 @@ function hudTaskCard(issHTML,myName){
     ${body}
     ${tk.loaded&&list.length&&!seen?`<button class="btn wide" style="margin-top:10px;background:#0f766e" onclick="hudPlanOk()">👍 Aaj ki list dekh li</button>
       <div class="tiny" style="margin-top:4px">Subah ${BOARD_PLAN_BY} baje tak dabao — Plan ka point isi se milta hai (koi kaam Done karne se bhi mil jaata hai).</div>`:''}
+    ${plHudHTML(list)}
     <div class="hp-row" style="margin-top:14px"><span class="n">+</span><input id="hx_new" placeholder="Aur kaam likho (aaj)" onkeydown="if(event.key==='Enter'){event.preventDefault();hudAddExtra()}">
       <button class="btn sm" style="flex:none" onclick="hudAddExtra()">Jodo</button></div>
     ${issHTML}
   </div>`;
 }
+// My Plate ke chal rahe kaam → ek tap me aaj ki list (Task ID saath jaata hai)
+function plHudHTML(list){ if(!pl.loaded||!tk.loaded) return ''; const ps=plHudPick(pl.tasks,list).slice(0,6); if(!ps.length) return '';
+  return `<div class="tiny" style="margin-top:14px;font-weight:700">🍽️ My Plate se jodo</div><div class="pl-hud">${ps.map(t=>`<button onclick="hudAddPlate('${esc(t.id)}')" title="${esc(t.task)}">+ ${esc(t.id)} · ${esc(t.task.length>34?t.task.slice(0,33)+'…':t.task)}</button>`).join('')}</div>`; }
+async function hudAddPlate(id){ const t=plFind(id), name=hudMyName(), d=today(); if(!t) return; if(!name){ hudPickName(); return; }
+  await tkAdd([{title:t.id+' · '+t.task,type:'self',owner:name,start:d,due:d,plateId:t.id}]); await hudMirror(); }
 // standups doc = tasks ka aaj ka aaina (Score Board, Sheet "huddle" tab, member report, Saathi isi ko padhte hain)
 async function hudMirror(){
   const name=hudMyName(); if(!name||!tk.loaded||tk.err) return;
@@ -4861,79 +4922,149 @@ function plTeam(ts,people){ return people.filter(p=>p!=='TBD').map(name=>{ const
 // Objection ki wajah me kisi ka naam ho ("Rashid ji free hain") to wahi suggest
 function plSuggest(reason,people,owner){ const r=(reason||'').toLowerCase();
   return people.find(p=>p!==owner&&p!=='TBD'&&r.includes(p.toLowerCase().replace(/\s+ji$/,'')))||''; }
+function plMonday(d){ const t=new Date(d+'T00:00:00Z'); t.setUTCDate(t.getUTCDate()-(t.getUTCDay()+6)%7); return t.toISOString().slice(0,10); }
+function plWeekLabel(ws){ const M=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'], a=new Date(ws+'T00:00:00Z'), b=new Date(plPlus(ws,6)+'T00:00:00Z');
+  return a.getUTCMonth()===b.getUTCMonth() ? `${a.getUTCDate()} – ${b.getUTCDate()} ${M[b.getUTCMonth()]}` : `${a.getUTCDate()} ${M[a.getUTCMonth()]} – ${b.getUTCDate()} ${M[b.getUTCMonth()]}`; }
+// Huddle "aaj ke kaam" me My Plate ke chal rahe kaam (jo aaj ki list me pehle se nahi)
+function plHudPick(ts,dayList){ return ts.filter(t=>t.myRole==='Owner'&&['Accepted','In Progress'].includes(t.status)&&!dayList.some(x=>x.plateId===t.id)); }
 // ── /MY PLATE helpers ──
-let pl = { me:null, tasks:[], loaded:false, err:'', scope:'mine', tab:'naye', fPerson:'', fFn:'', busy:false, today:today() };
+let pl = { me:null, tasks:[], loaded:false, err:'', scope:'mine', tab:'naye', fPerson:'', fFn:'', busy:false, syncing:false, wait:{}, today:today(), wk:{ start:'', data:null, err:'', open:{} } };
 async function plApi(action,data){
   if(!navigator.onLine) throw new Error('Offline hai — net aane par dobara karo.');
   const r=await fetch(AUDIT_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({type:'plate',action,data:data||{},idt:await _idt()})});
   const j=await r.json(); if(!j.ok) throw new Error(j.error||'Server se jawab nahi aaya'); return j.data;
 }
-function openPlate(){ route.view='plate'; route.id=null; render(); window.scrollTo(0,0); plLoad(); }
+const plListScope = () => pl.scope==='all'?'all':'mine';
+const plKey = () => 'plc:'+((user&&user.email)||'')+':'+plListScope();
+const plSave = () => { try{ localStorage.setItem(plKey(),JSON.stringify({me:pl.me,tasks:pl.tasks,today:pl.today})); }catch(_){} };
+const plReRender = () => { if(route.view==='plate'||route.view==='huddle') render(); };
+function openPlate(){ route.view='plate'; route.id=null; render(); window.scrollTo(0,0); pl.scope==='week'?plWeekLoad(pl.wk.start):plLoad(); }
+// Pehle phone me rakhi purani list turant dikhao, phir sheet se taaza (ek hi call me naam + list)
 async function plLoad(){
   pl.err='';
-  try{ if(!pl.me) pl.me=await plApi('me');
-       const r=await plApi('plate.list',{scope:pl.scope}); pl.tasks=r.tasks; pl.today=r.today; pl.loaded=true; }
+  if(!pl.loaded){ try{ const c=JSON.parse(localStorage.getItem(plKey())||'null'); if(c&&c.me){ pl.me=c.me; pl.tasks=c.tasks; pl.today=c.today; pl.loaded=true; } }catch(_){} }
+  pl.syncing=true; plReRender();
+  try{ const r=await plApi('plate.list',{scope:plListScope(),withMe:true}); pl.me=r.me; pl.tasks=r.tasks; pl.today=r.today; pl.loaded=true; plSave(); }
   catch(e){ pl.err=e.message; }
-  if(route.view==='plate') render();
+  pl.syncing=false; plReRender();
 }
+function plWarm(){ if(!pl.loaded&&!pl.syncing) plLoad(); }
 const plFind = id => pl.tasks.find(t=>t.id===id);
-function plMerge(t){ const i=pl.tasks.findIndex(x=>x.id===t.id); if(i>=0) pl.tasks[i]=t; }
-function plScope(s){ pl.scope=s; pl.fPerson=''; pl.fFn=''; pl.tab=s==='mine'?'naye':'team'; pl.loaded=false; render(); plLoad(); }
+function plMerge(t){ const i=pl.tasks.findIndex(x=>x.id===t.id); if(i>=0) pl.tasks[i]=t; plSave(); }
+function plScope(s){ const was=plListScope(); pl.scope=s; pl.fPerson=''; pl.fFn=''; pl.tab=s==='all'?'team':'naye';
+  if(s==='week'){ render(); plWeekLoad(pl.wk.start||plMonday(pl.today)); return; }
+  if(plListScope()!==was) pl.loaded=false; render(); plLoad(); }
+const PL_STRIPE = { Assigned:'#C55A11', Accepted:'#1F3864', 'In Progress':'#1F3864', Objection:'#C62828', Done:'#2E7D32', Dropped:'#94a3b8' };
+function plHead(m,inner){
+  return `<div class="pl-head"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px">
+      <div style="min-width:0"><h1>My Plate</h1><div class="pl-sub">${esc(m.name)} · ${esc(m.role)}${m.accountableTo?' · Accountable: '+esc(m.accountableTo):''}</div></div>
+      <div class="pl-av">${esc(m.name.charAt(0))}</div></div>${inner}</div>`;
+}
+function plScopeSeg(m){
+  if(m.role!=='Admin'&&m.role!=='Manager') return '<span></span>';
+  const b=(s,l)=>`<button class="${pl.scope===s?'on':''}" onclick="plScope('${s}')">${l}</button>`;
+  return `<span class="att-seg">${b('mine','Mera kaam')}${b('all',m.role==='Admin'?'Sabka kaam':'Team')}${b('week','Weekly')}</span>`;
+}
 function plateHTML(){
   const m=pl.me;
-  if(!pl.loaded||!m) return `<div class="main-inner"><div class="page-title">🍽️ My Plate</div>
-    ${pl.err?`<div class="card" style="padding:14px;color:#b91c1c;margin-top:12px">${esc(pl.err)}</div><button class="btn sm" style="margin-top:10px" onclick="plLoad()">Dobara try karo</button>`:'<div class="tiny" style="margin-top:12px">Load ho raha…</div>'}</div>`;
-  const lead=m.role==='Admin'||m.role==='Manager', all=pl.scope!=='mine';
+  if(!pl.loaded||!m) return `<div class="main-inner pl">
+    ${pl.err?`<div class="pl-head"><h1>My Plate</h1></div><div class="card" style="padding:14px;color:#b91c1c;margin-top:12px">${esc(pl.err)}</div><button class="btn sm" style="margin-top:10px" onclick="plLoad()">Dobara try karo</button>`
+      :'<div class="pl-skel" style="height:150px;border-radius:18px"></div><div class="pl-skel" style="height:40px;width:60%"></div><div class="pl-skel"></div><div class="pl-skel"></div><div class="pl-skel"></div>'}</div>`;
+  if(pl.scope==='week') return plWeekHTML();
+  const all=pl.scope==='all';
   let ts=pl.tasks; if(all){ if(pl.fPerson) ts=ts.filter(t=>t.person===pl.fPerson); if(pl.fFn) ts=ts.filter(t=>t.fn===pl.fFn); }
   const n=plCounts(ts), tb=plTabs(ts,pl.today); if(!all&&pl.tab==='team') pl.tab='naye'; const list=tb[pl.tab]||[];
-  const box=(v,l,k)=>{ const s=k==='red'?'background:#fdecec;color:#C62828':k==='org'?'background:#fdf1e7;color:#C55A11':'background:rgba(255,255,255,.12);color:#fff';
-    return `<div style="${s};border-radius:12px;padding:8px 4px;text-align:center"><div style="font-size:1.25rem;font-weight:800">${v}</div><div style="font-size:.68rem;opacity:.9">${l}</div></div>`; };
+  const box=(v,l,k)=>`<div class="pl-stat ${k||''}"><b>${v}</b><span>${l}</span></div>`;
   const fns=m.role==='Admin'?m.functions:m.myFunctions, persons=[...new Set(pl.tasks.map(t=>t.person).filter(Boolean))].sort();
-  const tab=(k,l)=>`<button onclick="pl.tab='${k}';render()" style="flex:1;border:0;background:none;padding:11px 0;font:inherit;font-size:.84rem;white-space:nowrap;font-weight:700;cursor:pointer;color:${pl.tab===k?'#1F3864':'var(--muted)'};border-bottom:3px solid ${pl.tab===k?'#C55A11':'transparent'}">${l}${k==='team'?'':' ('+tb[k].length+')'}</button>`;
-  return `<div class="main-inner">
-    <div style="background:#1F3864;color:#fff;border-radius:18px;padding:16px">
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px">
-        <div style="min-width:0"><div style="font-size:1.35rem;font-weight:800">My Plate</div>
-          <div style="font-size:.78rem;opacity:.85">${esc(m.name)} · ${esc(m.role)}${m.accountableTo?' · Accountable: '+esc(m.accountableTo):''}</div></div>
-        <div style="width:42px;height:42px;flex:none;border-radius:50%;background:#C55A11;display:grid;place-items:center;font-weight:800">${esc(m.name.charAt(0))}</div></div>
-      <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:7px;margin-top:12px">
-        ${box(n.open,'Open')}${box(n.overdue,'Overdue',n.overdue?'red':'')}${box(n.next7,'Agle 7 din')}${box(n.accept,'Accept baaki',n.accept?'org':'')}</div>
-    </div>
+  const tab=(k,l)=>`<button class="${pl.tab===k?'on':''}" onclick="pl.tab='${k}';render()">${l}${k==='team'?'':' ('+tb[k].length+')'}</button>`;
+  return `<div class="main-inner pl">
+    ${plHead(m,`<div class="pl-stats">${box(n.open,'Open')}${box(n.overdue,'Overdue',n.overdue?'red':'')}${box(n.next7,'Agle 7 din')}${box(n.accept,'Accept baaki',n.accept?'org':'')}</div>`)}
     ${navigator.onLine?'':'<div class="card" style="padding:9px 12px;margin-top:10px;background:#fef3c7;color:#92400e;font-weight:700">📴 Offline — purani list dikh rahi hai, abhi badlav nahi ho sakta.</div>'}
     ${pl.err?`<div class="tiny" style="color:#b91c1c;margin-top:8px">${esc(pl.err)}</div>`:''}
-    <div class="row" style="justify-content:space-between;align-items:center;gap:8px;margin-top:12px;flex-wrap:wrap">
-      ${lead?`<span class="att-seg"><button class="${all?'':'on'}" onclick="plScope('mine')">Mera kaam</button><button class="${all?'on':''}" onclick="plScope('all')">${m.role==='Admin'?'Sabka kaam (Admin)':'Team ('+esc(m.myFunctions.join(', ')||'—')+')'}</button></span>`:'<span></span>'}
-      <button class="btn ghost sm" onclick="plLoad()">↻ Refresh</button></div>
+    <div class="pl-bar">${plScopeSeg(m)}
+      ${pl.syncing?'<span class="pl-sync"><i></i>Sheet se mil raha…</span>':'<button class="btn ghost sm" onclick="plLoad()">↻ Refresh</button>'}</div>
     ${all?`<div class="grid2" style="margin-top:8px"><select onchange="pl.fPerson=this.value;render()"><option value="">Sab log</option>${persons.map(p=>`<option ${p===pl.fPerson?'selected':''}>${esc(p)}</option>`).join('')}</select>
       ${fns.length>1?`<select onchange="pl.fFn=this.value;render()"><option value="">Saare Function</option>${fns.map(f=>`<option ${f===pl.fFn?'selected':''}>${esc(f)}</option>`).join('')}</select>`:'<span></span>'}</div>`:''}
-    <div style="display:flex;border-bottom:1px solid var(--line);margin:10px 0 12px">${all?tab('team','Team'):''}${tab('naye','Naye')}${tab('chal','Chal rahe')}${tab('done','Ho gaye')}</div>
-    ${pl.tab==='team'?plTeamHTML(ts):list.length?list.map(plCard).join(''):`<div class="empty">${pl.tab==='naye'?'Koi naya kaam nahi 👍':pl.tab==='chal'?'Abhi kuch chal nahi raha':'Pichhle 7 din me kuch band nahi hua'}</div>`}
+    <div class="pl-tabs">${all?tab('team','Team'):''}${tab('naye','Naye')}${tab('chal','Chal rahe')}${tab('done','Ho gaye')}</div>
+    ${pl.tab==='team'?plTeamHTML(ts):list.length?list.map(plCard).join(''):`<div class="empty">${pl.tab==='naye'?'Koi naya kaam nahi. + se apna kaam jodo.':pl.tab==='chal'?'Abhi kuch chal nahi raha.':'Pichhle 7 din me koi kaam band nahi hua.'}</div>`}
     <div style="height:80px"></div>
-    <button onclick="plAddOpen()" title="Naya kaam" style="position:fixed;right:18px;bottom:86px;width:58px;height:58px;border-radius:50%;border:0;background:#C55A11;color:#fff;font-size:30px;box-shadow:0 8px 20px -6px rgba(197,90,17,.6);cursor:pointer;z-index:40">+</button>
+    <button class="pl-fab" onclick="plAddOpen()" title="Naya kaam" aria-label="Naya kaam">+</button>
   </div>`;
 }
 function plCard(t){
-  const m=pl.me, all=pl.scope!=='mine', mine=t.myRole==='Owner'||m.role==='Admin', b=plBadge(PL_OPEN.includes(t.status)?t.daysLeft:null);
-  const chip=(x,bg,fg)=>x?`<span style="background:${bg};color:${fg};border-radius:6px;padding:2px 8px;font-size:.72rem;font-weight:700">${esc(x)}</span>`:'';
+  const m=pl.me, all=pl.scope==='all', mine=t.myRole==='Owner'||m.role==='Admin', b=plBadge(PL_OPEN.includes(t.status)?t.daysLeft:null);
+  const chip=(x,bg,fg)=>x?`<span class="pl-chip" style="background:${bg};color:${fg}">${esc(x)}</span>`:'';
   const pc={High:['#fdecec','#C62828'],Medium:['#fdf1e7','#C55A11']}[t.priority]||['#eef2f7','#475569'];
   const G='background:#2E7D32;color:#fff;border:0', R='background:#fff;color:#C62828;border:1.5px solid #C62828';
-  const btn=(l,st,on)=>`<button class="btn" style="flex:1;min-height:44px;${st}" onclick="${on}">${l}</button>`, q=`'${esc(t.id)}'`;
+  const btn=(l,st,on)=>`<button class="btn" style="${st}" onclick="${on}">${l}</button>`, q=`'${esc(t.id)}'`;
   let act='';
-  if(t.status==='Assigned'&&t.person==='TBD') act=m.role==='Admin'?`<div class="tiny" style="margin-top:8px">Owner chuno → ✏️ Edit</div>`:'';
-  else if(t.status==='Assigned') act=mine?`<div class="row" style="gap:9px;margin-top:10px">${btn('Accept',G,`plStatus(${q},'accept')`)}${btn('Objection',R,`plObjOpen(${q})`)}</div>`:'<div class="tiny" style="margin-top:8px">Accept baaki</div>';
+  if(t.status==='Assigned'&&t.person==='TBD') act=m.role==='Admin'?`<div class="tiny" style="margin-top:8px">Owner chuno — ✏️ Edit dabao</div>`:'';
+  else if(t.status==='Assigned') act=mine?`<div class="pl-acts">${btn('Accept',G,`plStatus(${q},'accept')`)}${btn('Objection',R,`plObjOpen(${q})`)}</div>`:'<div class="tiny" style="margin-top:8px">Accept baaki</div>';
   else if(t.status==='Accepted'||t.status==='In Progress') act=`<div class="tiny" style="margin-top:8px">${t.status==='In Progress'?'▶ Chal raha':'✓ Accepted'} · Monitor: ${esc(t.monitor||'—')}</div>
-    ${mine?`<div class="row" style="gap:9px;margin-top:8px">${t.status==='Accepted'?btn('Shuru kiya','background:#fff;color:#1F3864;border:1.5px solid #1F3864',`plStatus(${q},'start')`):''}${btn('Done',G,`plDoneOpen(${q})`)}</div>`:''}`;
+    ${mine?`<div class="pl-acts">${t.status==='Accepted'?btn('Shuru kiya','background:#fff;color:#1F3864;border:1.5px solid #1F3864',`plStatus(${q},'start')`):''}${btn('Done',G,`plDoneOpen(${q})`)}</div>`:''}`;
   else if(t.status==='Objection') act=`<div class="tiny" style="margin-top:8px;color:#C62828">${all?'✋ Objection':'Objection bheja · Manager / Admin decide karenge'}${t.objection?'<br>Wajah: '+esc(t.objection):''}</div>${plCanResolve(t)?plResolveBtns(t):''}`;
   else if(t.status==='Done') act=`<div class="tiny" style="margin-top:8px;color:#2E7D32">✅ Ho gaya${t.doneOn?' · '+fmtDate(t.doneOn):''}${t.proofLink?' · Proof: '+t.proofLink.split('\n').map(x=>/^https?:/.test(x)?`<a href="${esc(x)}" target="_blank" rel="noopener">link</a>`:esc(x)).join(', '):''}${t.actual?'<br>Result: '+esc(t.actual):''}</div>`;
-  const note=((t.myRole||m.role==='Admin')&&t.status!=='Dropped'?`<a href="#" onclick="plNoteOpen(${q});return false" style="font-size:.76rem;font-weight:700">📝 Note</a>`:'')
-    +(m.role==='Admin'?` <a href="#" onclick="plEditOpen(${q});return false" style="font-size:.76rem;font-weight:700;margin-left:8px">✏️ Edit</a>`:'');
-  return `<div class="card" style="padding:14px;margin-bottom:10px">
-    <div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><span class="tiny"><b>${esc(t.id)}</b> · ${esc(all?(t.person||'—')+(t.myRole?' ('+t.myRole+')':''):t.myRole)}</span>
-      ${b?`<span style="font-size:.72rem;font-weight:800;border-radius:999px;padding:3px 9px;${b[1]==='red'?'background:#fdecec;color:#C62828':'background:#fef3c7;color:#92400e'}">${b[0]}</span>`:''}</div>
-    <div style="font-weight:700;margin-top:6px;line-height:1.35">${esc(t.task)}</div>
-    <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:8px">${chip(t.priority,pc[0],pc[1])}${chip(t.fn,'#e8edf7','#1F3864')}${chip(t.rock,'#f3e8ff','#6b21a8')}
-      <span class="tiny">${t.deadline?'Deadline '+fmtDate(t.deadline):'Deadline nahi'}</span><span style="margin-left:auto">${note}</span></div>
+  const note=((t.myRole||m.role==='Admin')&&t.status!=='Dropped'?`<a href="#" class="pl-note" onclick="plNoteOpen(${q});return false">📝 Note</a>`:'')
+    +(m.role==='Admin'?` <a href="#" class="pl-note" onclick="plEditOpen(${q});return false" style="margin-left:10px">✏️ Edit</a>`:'');
+  return `<div class="pl-card${pl.wait[t.id]?' wait':''}" style="--s:${PL_STRIPE[t.status]||'#cbd5e1'}">
+    <div class="pl-meta"><span><b style="color:var(--ink)">${esc(t.id)}</b> · ${esc(all?(t.person||'—')+(t.myRole?' ('+t.myRole+')':''):t.myRole)}</span>
+      ${b?`<span class="pl-badge ${b[1]}">${b[0]}</span>`:''}</div>
+    <div class="pl-title">${esc(t.task)}</div>
+    <div class="pl-chips">${chip(t.priority,pc[0],pc[1])}${chip(t.fn,'#e8edf7','#1F3864')}${chip(t.rock,'#f3e8ff','#6b21a8')}
+      <span>${t.deadline?'Deadline '+fmtDate(t.deadline):'Deadline nahi'}</span><span style="margin-left:auto">${note}</span></div>
     ${act}</div>`;
+}
+// ── Weekly Review (Admin / Manager): Mon–Sun, sheet ke Weekly_Review jaisi ginti ──
+async function plWeekLoad(start){
+  const w=pl.wk; w.start=start||plMonday(pl.today); w.err=''; w.loading=true; render();
+  try{ const r=await plApi('weekly.get',{weekStart:w.start}); if(r.weekStart===w.start){ w.data=r; } }
+  catch(e){ w.err=e.message; }
+  w.loading=false; if(route.view==='plate') render();
+}
+function plWeekHTML(){
+  const m=pl.me, w=pl.wk, cur=plMonday(pl.today); if(!w.start) w.start=cur; const d=w.data&&w.data.weekStart===w.start?w.data:null;
+  const P=d?d.people:[], due=P.reduce((a,p)=>a+p.due,0), done=P.reduce((a,p)=>a+p.doneOfDue,0), off=P.filter(p=>p.track==='Off Track').length;
+  const head=plHead(m,`<div class="pl-wk"><button onclick="plWeekLoad(plPlus(pl.wk.start,-7))" aria-label="Pichhla hafta">‹</button>
+      <div style="text-align:center"><b>${plWeekLabel(w.start)}</b><div class="pl-sub">${w.start===cur?'Is hafte':'Mon – Sun'}</div></div>
+      <button onclick="plWeekLoad(plPlus(pl.wk.start,7))" ${w.start>=cur?'disabled':''} aria-label="Agla hafta">›</button></div>
+    ${d?`<div class="pl-stats" style="grid-template-columns:repeat(3,1fr)"><div class="pl-stat"><b>${done}/${due}</b><span>Due me se Done</span></div>
+      <div class="pl-stat"><b>${due?Math.round(done/due*100)+'%':'—'}</b><span>Team completion</span></div><div class="pl-stat ${off?'red':''}"><b>${off}</b><span>Off Track</span></div></div>`:''}`);
+  const body = w.err ? `<div class="card" style="padding:14px;color:#b91c1c">${esc(w.err)}</div>`
+    : !d ? '<div class="pl-skel"></div><div class="pl-skel" style="height:160px"></div><div class="pl-skel" style="height:160px"></div>'
+    : (P.length?P.map(plWeekCard).join(''):'<div class="empty">Is hafte kisi ka koi kaam due nahi tha.</div>')
+      +(d.quiet.length?`<div class="tiny" style="margin-top:4px">Is hafte kuch due nahi: ${d.quiet.map(esc).join(', ')}</div>`:'');
+  return `<div class="main-inner pl">${head}
+    <div class="pl-bar">${plScopeSeg(m)}${w.loading&&d?'<span class="pl-sync"><i></i>Sheet se mil raha…</span>':''}</div>
+    <div style="margin-top:12px">${body}</div><div style="height:40px"></div></div>`;
+}
+function plWeekCard(p){
+  const d=pl.wk.data, k=esc(p.name), open=pl.wk.open[p.name], off=p.track==='Off Track';
+  const ea=p.items.map(i=>`<div><div><b>${esc(i.id)}</b> ${esc(i.task)} <span class="k">· ${esc(i.status)}</span></div>
+      ${i.expected?`<div><span class="k">Expected:</span> ${esc(i.expected)}</div>`:''}${i.actual?`<div><span class="k">Actual:</span> ${esc(i.actual)}</div>`:''}</div>`).join('');
+  const saved=p.note||p.focus||p.ea;
+  const rev = d.canEdit && open ? `<div class="pl-rev">
+      <div class="k">Track</div><span class="att-seg" id="wt_${k}" style="margin:4px 0 8px"><button class="${off?'':'on'}" data-v="On Track" onclick="plSeg2(this)">On Track</button><button class="${off?'on':''}" data-v="Off Track" onclick="plSeg2(this)">Off Track</button></span>
+      <div class="field"><label>Expected vs Actual (kya hua)</label><textarea id="we_${k}" rows="2">${esc(p.ea)}</textarea></div>
+      <div class="field"><label>Review notes / issues</label><textarea id="wn_${k}" rows="2" placeholder="Kya atka, kya karna hai">${esc(p.note)}</textarea></div>
+      <div class="field"><label>Agle hafte focus</label><input id="wf_${k}" value="${esc(p.focus)}"></div>
+      <div class="row" style="gap:9px"><button class="btn ghost grow" onclick="pl.wk.open['${k}']=0;render()">Cancel</button><button class="btn grow" style="background:#1F3864" onclick="plWeekSave('${k}',this)">Save karo</button></div></div>`
+    : saved ? `<div class="pl-rev">${p.ea?`<div><span class="k">Expected vs Actual:</span> ${esc(p.ea)}</div>`:''}${p.note?`<div><span class="k">Notes:</span> ${esc(p.note)}</div>`:''}${p.focus?`<div><span class="k">Agle hafte:</span> ${esc(p.focus)}</div>`:''}</div>` : '';
+  return `<div class="pl-card" style="--s:${off?'#C62828':'#2E7D32'}">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><b style="font-size:1rem">${k}</b>
+      <span class="pl-track ${off?'off':'on'}" title="${p.auto?'Apne aap: late kaam hai to Off Track':'Review me tay kiya'}">${esc(p.track)}${p.auto?'':' ✓'}</span></div>
+    <div class="pl-num"><div><b>${p.due}</b><span>Due</span></div><div><b>${p.doneOfDue}</b><span>Done (due me se)</span></div><div><b>${p.completion==null?'—':p.completion+'%'}</b><span>Completion</span></div></div>
+    <div class="tiny" style="margin-top:7px">${p.doneAny?`Is hafte kul ${p.doneAny} kaam band kiye`:'Is hafte koi kaam band nahi kiya'}${p.overdue?` · <b style="color:#C62828">${p.overdue} abhi late</b>`:''}</div>
+    ${ea?`<div class="pl-ea">${ea}</div>`:''}${rev}
+    ${d.canEdit&&!open?`<div style="margin-top:10px"><button class="btn ghost sm" onclick="pl.wk.open['${k}']=1;render()">${saved?'✏️ Review badlo':'📝 Review likho'}</button></div>`:''}</div>`;
+}
+function plSeg2(b){ b.parentNode.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b)); }
+async function plWeekSave(name,btn){
+  const g=id=>document.getElementById(id+'_'+name), w=pl.wk;
+  const data={weekStart:w.start,person:name,track:(g('wt').querySelector('button.on')||{}).dataset.v,ea:g('we').value.trim(),note:g('wn').value.trim(),focus:g('wf').value.trim()};
+  btn.disabled=true; btn.textContent='Save ho raha…';
+  try{ await plApi('weekly.save',data); const p=w.data.people.find(x=>x.name===name);
+       Object.assign(p,{ea:data.ea,note:data.note,focus:data.focus,track:data.track,auto:false}); w.open[name]=0; toast('Review save ho gaya ✓'); render(); }
+  catch(e){ alert(e.message); btn.disabled=false; btn.textContent='Save karo'; }
 }
 // ── Team (Admin / Manager) ──
 const plCanResolve = t => pl.me.role==='Admin' || (pl.me.role==='Manager' && pl.me.myFunctions.includes(t.fn));
@@ -4993,11 +5124,14 @@ async function plEditSave(id,btn){
 }
 async function plDrop(id){ const r=prompt('Drop kyun? (khaali chhod sakte ho)'); if(r===null) return; if(await plStatus(id,'drop',{reason:r})) plClose(); }
 async function plStatus(id,action,extra){
-  if(pl.busy) return false; pl.busy=true;
+  if(pl.wait[id]) return false;
+  const t=plFind(id), before=t&&Object.assign({},t), fast={accept:'Accepted',start:'In Progress'}[action];
+  if(fast&&t){ t.status=fast; } else pl.wait[id]=1;
+  render();   // Accept / Shuru turant dikhe — sheet peeche se
   try{ plMerge(await plApi('task.status',Object.assign({taskId:id,action},extra||{})));
        toast({accept:'Accept ho gaya ✓',start:'Shuru ✓',done:'Done ✓',objection:'Objection bhej diya',drop:'Drop ho gaya'}[action]||'Save ✓'); }
-  catch(e){ alert(e.message); pl.busy=false; return false; }
-  pl.busy=false; render(); return true;
+  catch(e){ if(before) plMerge(before); delete pl.wait[id]; render(); alert(e.message); return false; }
+  delete pl.wait[id]; render(); return true;
 }
 const plClose = () => { const m=document.querySelector('.modal-bg'); if(m) m.remove(); };
 function plDoneOpen(id){ const t=plFind(id); if(!t) return;

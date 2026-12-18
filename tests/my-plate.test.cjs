@@ -47,8 +47,10 @@ function book() {
     ['bh@x.com', 'Bhavesh ji', 'Manager', 'Krishan ji', 'Process / HR'], ['rg@x.com', 'Raghavendra ji', 'Manager', 'Krishan ji', 'Sales'],
     ['ru@x.com', 'Rupesh ji', 'Member', '', ''], ['sp@x.com', 'Sunil Pankaj ji', 'Member', '', '']];
   const rocks = [['Rock ID', 'Rock'], ['R1', 'Tejas Vihar sale'], ['R2', 'Smart Buyer']];
-  const sh = { Task_Master: fakeSheet(rows), Lists: fakeSheet(lists), Users: fakeSheet(users), Rocks: fakeSheet(rocks) };
-  return { sh, book: { getSheetByName: n => sh[n] || null } };
+  const wr = [['WEEKLY REVIEW'], ['Hafte ki shuruaat (Monday):', D(2026, 12, 14), '', D(2026, 12, 20)], [], ['Person', 'Is hafte due'],
+    ['Krishan ji', 0], ['Luv ji', 1], ['Bhavesh ji', 1], ['Rupesh ji', 1]];
+  const sh = { Task_Master: fakeSheet(rows), Lists: fakeSheet(lists), Users: fakeSheet(users), Rocks: fakeSheet(rocks), Weekly_Review: fakeSheet(wr) };
+  return { sh, book: { getSheetByName: n => sh[n] || null, insertSheet: n => (sh[n] = fakeSheet([[]])) } };
 }
 const c = { console, Date, Math, JSON, String, Number, Array, Object, Error, isNaN };
 vm.createContext(c); vm.runInContext(cut(gs, '// ── MY PLATE ──', '// ── /MY PLATE ──'), c);
@@ -214,6 +216,41 @@ test('mpHandle_: notification lock chhodne ke baad; naye write actions lock me',
   A.match(cut(gs, 'function installMyPlateDaily', '\n}\n'), /atHour\(10\)/);
 });
 
+// ── Phase 3: Weekly Review ──
+test('plate.list withMe: ek hi call me naam/role + Lists (app jaldi khule)', () => {
+  const b = book(), r = call(b, 'luv@x.com', 'plate.list', { scope: 'mine', withMe: true });
+  A.equal(r.me.name, 'Luv ji'); A.ok(r.me.people.includes('TBD')); A.ok(r.tasks.length);
+  A.equal(call(b, 'luv@x.com', 'plate.list', { scope: 'mine' }).me, undefined);
+});
+test('weekly.get: Mon–Sun hafta, sheet jaisi ginti (due, due me se Done, koi bhi Done, overdue, %), Expected vs Actual, track', () => {
+  const b = book(); b.sh.Task_Master.g[2][29] = 'Sab apna kaam dekhein'; b.sh.Task_Master.g[6][30] = 'Plan ban gaya';
+  const r = call(b, 'boss@x.com', 'weekly.get', { weekStart: '2026-12-16' });
+  A.equal(r.weekStart, '2026-12-14'); A.equal(r.weekEnd, '2026-12-20');
+  const P = {}; r.people.forEach(p => { P[p.name] = p; });
+  A.deepEqual(r.people.map(p => p.name), ['Luv ji', 'Bhavesh ji', 'Rupesh ji', 'Raghavendra ji', 'Sunil ji']);
+  A.deepEqual([P['Luv ji'].due, P['Luv ji'].doneOfDue, P['Luv ji'].overdue, P['Luv ji'].completion, P['Luv ji'].track], [1, 0, 0, 0, 'On Track']);
+  A.deepEqual([P['Rupesh ji'].due, P['Rupesh ji'].overdue, P['Rupesh ji'].track, P['Rupesh ji'].auto], [1, 1, 'Off Track', true]);
+  A.deepEqual([P['Raghavendra ji'].due, P['Raghavendra ji'].doneAny, P['Raghavendra ji'].completion], [0, 1, null]);
+  A.deepEqual(P['Luv ji'].items, [{ id: 'T-0001', task: 'Plate sheet', status: 'Assigned', expected: 'Sab apna kaam dekhein', actual: '' }]);
+  A.deepEqual(P['Raghavendra ji'].items.map(i => i.actual), ['Plan ban gaya']);
+  A.deepEqual(r.quiet, ['Krishan ji', 'Sunil Pankaj ji', 'Ankush ji']);
+  err(() => call(b, 'ru@x.com', 'weekly.get', { weekStart: '2026-12-14' }), /Admin \/ Manager/);
+  A.deepEqual(call(b, 'rg@x.com', 'weekly.get', { weekStart: '2026-12-14' }).people.map(p => p.name), ['Raghavendra ji']);
+});
+test('weekly.save: Admin hi; Weekly_Notes me hafta+naam (dobara = wahi row); is hafte ka ho to Weekly_Review H–K bhi', () => {
+  const b = book(), S = d => call(b, 'luv@x.com', 'weekly.save', Object.assign({ weekStart: '2026-12-14', person: 'Rupesh ji', track: 'Off Track', note: 'Registry atki', focus: 'Patwari se milo', ea: '1 me se 0' }, d));
+  err(() => call(b, 'rg@x.com', 'weekly.save', { weekStart: '2026-12-14', person: 'Rupesh ji', track: 'On Track' }), /Admin/);
+  err(() => S({ track: 'Maybe' }), /On Track/);
+  S();
+  const n = b.sh.Weekly_Notes.g;
+  A.equal(n[1][1], 'Week Start'); A.equal(+n[2][1], +D(2026, 12, 14)); A.equal(n[2][2], 'Rupesh ji'); A.deepEqual([n[2][3], n[2][4], n[2][5], n[2][6], n[2][7]], ['1 me se 0', 'Registry atki', 'Patwari se milo', 'Off Track', 'Luv ji']);
+  const w = b.sh.Weekly_Review.g[8]; A.deepEqual([w[8], w[9], w[10], w[11]], ['1 me se 0', 'Registry atki', 'Patwari se milo', 'Off Track']);
+  S({ note: 'NOC aa gayi', track: 'On Track' }); A.equal(n[2][4], 'NOC aa gayi'); A.equal(n[3], undefined);
+  S({ weekStart: '2026-12-09' }); A.equal(+n[3][1], +D(2026, 12, 7)); A.equal(b.sh.Weekly_Review.g[8][9], 'NOC aa gayi');
+  const P = call(b, 'boss@x.com', 'weekly.get', { weekStart: '2026-12-14' }).people.find(p => p.name === 'Rupesh ji');
+  A.deepEqual([P.note, P.focus, P.ea, P.track, P.auto], ['NOC aa gayi', 'Patwari se milo', '1 me se 0', 'On Track', false]);
+});
+
 // ── UI helpers ──
 const u = { Date, Math, JSON, String, Number };
 vm.createContext(u); vm.runInContext(cut(html, '// ── MY PLATE ──', '// ── /MY PLATE helpers ──'), u);
@@ -230,7 +267,10 @@ test('UI: tabs + counters + badge', () => {
     [{ name: 'A', open: 2, overdue: 1, tag: 'OK' }, { name: 'B', open: 0, overdue: 0, tag: 'Underload' }]);
   A.equal(u.plTeam(Array.from({ length: 11 }, (_, i) => T('x' + i, 'Accepted', 1, { person: 'A' })), ['A'])[0].tag, 'Overload');
   A.equal(u.plSuggest('Rashid ji free hain, unhe do', ['Luv ji', 'Rashid ji'], 'Luv ji'), 'Rashid ji');
-  A.equal(u.plSuggest('mujhe time nahi', ['Luv ji', 'Rashid ji'], 'Luv ji'), ''); A.equal(u.plSaturday('2026-12-19'), '2026-12-19'); A.equal(u.plSaturday('2026-12-20'), '2026-12-26');
+  A.equal(u.plSuggest('mujhe time nahi', ['Luv ji', 'Rashid ji'], 'Luv ji'), '');
+  A.equal(u.plMonday('2026-12-20'), '2026-12-14'); A.equal(u.plMonday('2026-12-14'), '2026-12-14'); A.equal(u.plMonday('2026-12-21'), '2026-12-21');
+  A.equal(u.plWeekLabel('2026-12-14'), '14 – 20 Dec'); A.equal(u.plWeekLabel('2026-12-28'), '28 Dec – 3 Jan');
+  A.deepEqual(plain(u.plHudPick([{ id: 'T-1', status: 'Accepted', myRole: 'Owner', task: 'a' }, { id: 'T-2', status: 'Done', myRole: 'Owner' }, { id: 'T-3', status: 'Assigned', myRole: 'Support' }, { id: 'T-4', status: 'In Progress', myRole: 'Owner', task: 'b' }], [{ plateId: 'T-4' }]).map(t => t.id)), ['T-1']); A.equal(u.plSaturday('2026-12-19'), '2026-12-19'); A.equal(u.plSaturday('2026-12-20'), '2026-12-26');
 });
 
 let bad = 0;
