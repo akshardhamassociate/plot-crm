@@ -745,6 +745,8 @@ function testAssignPush() {
 // ── CALL AUDIT ──
 var GEMINI_MODEL = 'gemini-2.5-flash';
 var AUDIT_MAX_PER_RUN = 5;
+// "Call Audit Brain" Google Doc (trainer.akshardham ki Drive) — Sir ka tareeka, har audit me AI ko jaata hai. Doc badlo → agla audit badal jaata hai.
+var AUDIT_BRAIN_DOC = '1wFQb8sdgBedijz6qcwrDkaXvXxt-YG5CumjNIQg31Cg';
 var AUDIT_LOG_COLS = ['AuditScore', 'AuditChecks', 'AuditNote', 'AuditIssues', 'AuditedAt'];
 
 // Audit ke hisse — dono flow me same. Badalna ho to sirf yahan. w = kitne number (telecaller ka jod 100), c = chhota naam (Call Log "kami" isi se banta hai)
@@ -778,8 +780,9 @@ function _noRapport(who) {
 function _auditParts(noRapport) { return AUDIT_PARTS.filter(function (p) { return !(noRapport && p.k === 'rapport'); }); }
 function _auditSchema(noRapport) {
   var pp = {}, keys = _auditParts(noRapport).map(function (p) { pp[p.k] = { type:'INTEGER' }; return p.k; }), str = { type:'STRING' };
-  return { type:'OBJECT', required:['heard','parts','good','fixes','next','match','note'], properties:{
-    heard:{ type:'BOOLEAN' }, parts:{ type:'OBJECT', properties:pp, required:keys }, good:str,
+  return { type:'OBJECT', required:['heard','transcript','parts','good','fixes','next','match','note'],
+    propertyOrdering:['heard','transcript','parts','good','fixes','next','match','note'], properties:{
+    heard:{ type:'BOOLEAN' }, transcript:str, parts:{ type:'OBJECT', properties:pp, required:keys }, good:str,
     fixes:{ type:'ARRAY', items:{ type:'OBJECT', properties:{ said:str, say:str }, required:['said','say'] } },
     next:{ type:'ARRAY', items:str }, match:str, note:str } };
 }
@@ -790,16 +793,31 @@ function _auditUrl(u) {
   if (!/^https:\/\/res\.cloudinary\.com\/[^?#]+\/video\/upload\//.test(u)) return u;
   return /\/[^\/.]+$/.test(u) ? u + '.mp3' : u.replace(/\.[a-z0-9]+$/i, '.mp3');
 }
+// Doc ka text → AI ke liye saaf: "✎" wali lines (sirf insaan ke liye), BOM, aur na bhara dhaancha (":" / "→" pe khatam line) hatao.
+function _auditBrainText(raw) {
+  return String(raw || '').replace(/^\uFEFF/, '').split(/\r?\n/).map(function (l) { return l.trim(); })
+    .filter(function (l) { return l && l.charAt(0) !== '✎' && !/[:→]$/.test(l); }).join('\n').slice(0, 20000);
+}
+// Script ke apne login se Drive export (nayi permission nahi chahiye). Na mile to '' — audit phir bhi chalega.
+function _auditBrain() {
+  try {
+    var r = UrlFetchApp.fetch('https://www.googleapis.com/drive/v3/files/' + AUDIT_BRAIN_DOC + '/export?mimeType=text/plain',
+      { headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() }, muteHttpExceptions: true });
+    return r.getResponseCode() === 200 ? _auditBrainText(r.getContentText('UTF-8')) : '';
+  } catch (e) { return ''; }
+}
 function _isoPlus(d, n) { var t = new Date(d + 'T00:00:00Z'); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10); }
 function _auditClip(v, n) { return String(v == null ? '' : v).replace(/\s+/g, ' ').trim().slice(0, n); }
 
 // ctx = follow-up me team ne kya likha {date, purpose, response, next} — recording se milaan ke liye
-function _auditPrompt(noRapport, ctx) {
+function _auditPrompt(noRapport, ctx, brain) {
   var d = ctx && /^\d{4}-\d{2}-\d{2}$/.test(ctx.date || '') ? ctx.date : '';
   var has = !!(ctx && (ctx.purpose || ctx.response || ctx.next));
   return 'Tum ek sakht par madadgaar real-estate sales coach ho. Ye ek Hindi/Hinglish phone call ki recording hai — Akshardham Associates (plot bechne wali company) ki team ka member aur ek customer. ' +
     'Poori call dhyan se suno aur SIRF hamare team member ko parkho.\n\n' +
     'COMPANY KI PAKKI BAATEIN: Vinayak Residency = Jhalawar. Tejas Vihar = Sarola. Baaki saari colony = Khanpur. Team member ne galat jagah batayi to wo badi kami hai.\n\n' +
+    (brain ? 'SIR KA CALL AUDIT BRAIN (company ka apna tareeka — isi hisaab se soch ke parkho; ye neeche ke aam niyamon se upar hai. Isme Sir ke audit ki misaal hon to unki sakhti, number aur bhasha waise hi rakho):\n' + brain + '\n\n' : '') +
+    'PEHLE transcript likho: call me jo asal me bola gaya, har line "Team:" ya "Customer:" se shuru, zaroori baatein (zyada se zyada 25 line). Phir SIRF isi transcript ke aadhaar par number aur sudhaar do — jo transcript me nahi, uski tareef mat karo.\n\n' +
     'HAR HISSE ko 0 se 10 number do (parts):\n' +
     _auditParts(noRapport).map(function (p) { return '- ' + p.k + ': ' + p.q; }).join('\n') +
     '\nNumber sakhti se do: 10 = isse behtar ho hi nahi sakta (bahut kam), 7-8 = achha, 5 = kaam chalau, 0-3 = kiya hi nahi ya kharab. Baat ka zikr bhar hona kaafi nahi — kitna ACHHA kiya wo dekho.\n\n' +
@@ -820,7 +838,8 @@ function _auditPrompt(noRapport, ctx) {
 // AI ka jawab → pakka audit. score "72/100" (ya "NA" jab awaaz hi nahi — average me nahi ginta).
 // intro…nextstep true/false + checks + issues = purane app aur Call Log Sheet ke liye.
 function _auditFinal(a, noRapport) {
-  a = a || {}; var got = a.parts || {}, r = { v:2, parts:[], fixes:[], next:[], good:'', match:'', issues:'', checks:'', note:_auditClip(a.note, 400) };
+  a = a || {}; var got = a.parts || {}, r = { v:2, parts:[], fixes:[], next:[], good:'', match:'', issues:'', checks:'', note:_auditClip(a.note, 400),
+    transcript:String(a.transcript || '').trim().slice(0, 4000) };
   if (!a.heard) { r.score = 'NA'; return r; }
   var sum = 0, max = 0;
   r.checks = AUDIT_PARTS.map(function (p) {
@@ -845,7 +864,7 @@ function _runAudit(bytes, mime, noRapport, ctx) {
   if (!key) throw new Error('GEMINI_KEY script property set nahi hai.');
   if (bytes.length > 18 * 1024 * 1024) throw new Error('recording bahut badi (inline audit limit ~18MB)');
   var payload = {
-    contents: [{ parts: [ { text: _auditPrompt(noRapport, ctx) }, { inlineData: { mimeType: mime, data: Utilities.base64Encode(bytes) } } ] }],
+    contents: [{ parts: [ { text: _auditPrompt(noRapport, ctx, _auditBrain()) }, { inlineData: { mimeType: mime, data: Utilities.base64Encode(bytes) } } ] }],
     generationConfig: { temperature: 0.2, responseMimeType: 'application/json', responseSchema: _auditSchema(noRapport) }
   };
   var url = 'https://generativelanguage.googleapis.com/v1beta/models/' +

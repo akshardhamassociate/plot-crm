@@ -827,7 +827,7 @@ async function auditRec(leadId, recUrl, fuId){
     const j = await (await fetch(AUDIT_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({type:'audit',record:rec,idt:await _idt()})})).json();
     const r = j&&j.ok&&j.data; if(!r || !r.score) return false;
     const L = leads.find(x=>x.id===leadId); if(!L) return false;
-    const a = { v:2, fx:1, score:r.score, note:r.note||'', parts:(r.parts||[]).map(p=>({l:p.l,s:p.s})), good:r.good||'', fixes:r.fixes||[], next:r.next||[], match:r.match||'' };
+    const a = { v:2, fx:1, score:r.score, note:r.note||'', parts:(r.parts||[]).map(p=>({l:p.l,s:p.s})), good:r.good||'', fixes:r.fixes||[], next:r.next||[], match:r.match||'', tr:r.transcript||'' };
     if(fuId){ const fu=(L.followUps||[]).find(f=>f.id===fuId); if(!fu) return false; fu.audit=a; }
     else L.audit=a;
     await putLead(L);
@@ -907,7 +907,8 @@ function auditBox(a){
     ${a.good?sec('👍 Achha kiya',`<div>${esc(a.good)}</div>`):''}
     ${(a.fixes||[]).length?sec('🔧 Aise aur achha hoga',a.fixes.map((f,i)=>`<div style="margin-top:5px">${i+1}. ${esc(f.said)}${f.say?`<div style="background:var(--bg);border-radius:6px;padding:5px 8px;margin-top:3px"><b>Aise bolo:</b> “${esc(f.say)}”</div>`:''}</div>`).join('')):''}
     ${a.match?sec('⚠ Follow-up me fark',`<div style="color:#b45309">${esc(a.match)}</div>`):''}
-    ${(a.next||[]).length?sec('📞 Agli call me bolo',a.next.map(x=>`<div>“${esc(x)}”</div>`).join('')):''}`);
+    ${(a.next||[]).length?sec('📞 Agli call me bolo',a.next.map(x=>`<div>“${esc(x)}”</div>`).join('')):''}
+    ${a.tr?`<details style="margin-top:9px"><summary style="cursor:pointer"><b>🗒 AI ne call me kya suna</b></summary><div style="white-space:pre-wrap;background:var(--bg);border-radius:6px;padding:6px 8px;margin-top:4px;font-size:12px">${esc(a.tr)}</div></details>`:''}`);
 }
 function auditBtn(rec,a,leadId,fuId){   // naya audit, ya purane haan/na wale ko naye tareeke se dobara
   if(!rec||(a&&a.v===2&&a.fx&&a.score!=='NA')) return '';   // fx = sahi MP3 se suna gaya; usse pehle wale dobara ho sakte hain

@@ -74,6 +74,28 @@ test('auditFromUrl: mp3 wala link khulta hai aur Gemini ko audio/mp3 jaata hai',
   A.deepEqual(got, ['https://res.cloudinary.com/x/video/upload/v1/r.mp3']);
   A.equal(sent.contents[0].parts[1].inlineData.mimeType, 'audio/mp3');
 });
+test('Brain doc: "✎" wali lines, BOM aur khaali dhaancha (":" / "→" pe khatam) hat jaate hain; asli baat bachti hai', () => {
+  const t = c._auditBrainText('\uFEFFCall Audit Brain\r\n✎ Ye sirf aapke liye\r\n* "Mehnga hai" →\r\n* "Mehnga hai" → EMI samjhao\r\n* Kul number (100 mein se):\r\n* Kul number (100 mein se): 45\r\n\r\n');
+  A.equal(t, 'Call Audit Brain\n* "Mehnga hai" → EMI samjhao\n* Kul number (100 mein se): 45');
+});
+test('Brain doc har audit ke prompt me jaata hai (Drive export, script ke apne token se); na mile to audit bina brain ke chalta hai', () => {
+  const urls = [], mk = brain => Object.assign({}, c, { ScriptApp: { getOAuthToken: () => 'T' }, UrlFetchApp: { fetch: (u, o) => {
+    if (!o.payload) { urls.push([u, o.headers.Authorization]); return { getResponseCode: () => brain ? 200 : 404, getContentText: () => brain || 'x' }; }
+    sent = JSON.parse(o.payload); return { getResponseCode: () => 200, getContentText: () => JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(raw(parts(6))) }] } }] }) }; } } });
+  let f = mk('✎ note\nMehnga hai → EMI samjhao'); vm.createContext(f); vm.runInContext(cut(gs, '// ── CALL AUDIT ──', '// ── /CALL AUDIT ──'), f);
+  f._runAudit([1], 'audio/mp3', true, null);
+  A.match(urls[0][0], new RegExp('drive/v3/files/' + f.AUDIT_BRAIN_DOC + '/export\\?mimeType=text/plain')); A.equal(urls[0][1], 'Bearer T');
+  const p = sent.contents[0].parts[0].text; A.match(p, /BRAIN/); A.match(p, /EMI samjhao/); A.ok(!p.includes('✎ note'));
+  f = mk(''); vm.createContext(f); vm.runInContext(cut(gs, '// ── CALL AUDIT ──', '// ── /CALL AUDIT ──'), f);
+  A.equal(f._runAudit([1], 'audio/mp3', true, null).score, '60/100'); A.ok(!sent.contents[0].parts[0].text.includes('BRAIN'));
+});
+test('AI pehle call ki asli lines (transcript) likhta hai, phir number; transcript audit me bachta hai', () => {
+  reply = raw(parts(6), { transcript: 'Team: Namaste ji\nCustomer: Haan boliye' });
+  const r = c._runAudit([1], 'audio/mp3', true, null), sch = sent.generationConfig.responseSchema;
+  A.ok(sch.required.includes('transcript')); A.deepEqual(plain(sch.propertyOrdering).slice(0, 3), ['heard', 'transcript', 'parts']);
+  A.match(sent.contents[0].parts[0].text, /PEHLE transcript/);
+  A.equal(r.transcript, 'Team: Namaste ji\nCustomer: Haan boliye');
+});
 test('doPost: audit runs after login check but before the 10-sec lock', () => {
   const src = cut(gs, 'function doPost(e)', '\nfunction saveLog');
   const i = src.indexOf("body.type === 'audit'"); A.ok(i > src.indexOf('AUTH: login') && i < src.indexOf('getScriptLock'));
@@ -97,6 +119,12 @@ test('purane audit (galat format se sune gaye) pe "Dobara audit karo"; naye (fx)
   A.equal(h.auditBtn('u', { v: 2, fx: 1, score: '60/100' }, 'L1', null), '');
   A.match(h.auditBtn('u', null, 'L1', null), />🎧 Audit</);
   A.match(cut(html, 'async function auditRec(', '// ── AI se lead fill'), /fx:1/);
+});
+test('auditBox: "AI ne call me kya suna" khulne wala hissa, escaped; auditRec transcript save karta hai', () => {
+  const o = h.auditBox(plain(Object.assign(c._auditFinal(raw(parts(7)), true), { tr: 'Team: <i>hi</i>\nCustomer: haan' })));
+  A.match(o, /<details/); A.match(o, /AI ne call me kya suna/); A.ok(o.includes('&lt;i&gt;hi')); A.ok(!o.includes('<i>hi'));
+  A.ok(!h.auditBox(plain(c._auditFinal(raw(parts(7)), true))).includes('<details'));
+  A.match(cut(html, 'async function auditRec(', '// ── AI se lead fill'), /tr:r\.transcript/);
 });
 test('index auditRec: POST, sends follow-up details, no details in the URL', () => {
   const s = cut(html, 'async function auditRec(', '// ── AI se lead fill');
