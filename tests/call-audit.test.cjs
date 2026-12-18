@@ -59,6 +59,21 @@ test('no follow-up details → match check off, no crash', () => {
   const r = c._runAudit([1], 'audio/mp3', false, null);
   A.match(sent.contents[0].parts[0].text, /rapport:/); A.equal(r.match, '');
 });
+test('Cloudinary recording (.mp4 video) → .mp3 maango, taaki Gemini ko asli MP3 mile (pehle MP4 ko "mp3" bol ke bhejte the)', () => {
+  const v = 'https://res.cloudinary.com/x/video/upload/v17/abc';
+  A.equal(c._auditUrl(v + '.mp4'), v + '.mp3'); A.equal(c._auditUrl(v + '.m4a'), v + '.mp3');
+  A.equal(c._auditUrl(v), v + '.mp3'); A.equal(c._auditUrl(v + '.mp3'), v + '.mp3');
+  A.equal(c._auditUrl('https://drive.google.com/x.m4a'), 'https://drive.google.com/x.m4a');
+});
+test('auditFromUrl: mp3 wala link khulta hai aur Gemini ko audio/mp3 jaata hai', () => {
+  const got = [], f = Object.assign({}, c, { _noRapport: () => true, UrlFetchApp: { fetch: (u, o) => {
+    if (!o || !o.payload) { got.push(u); return { getResponseCode: () => 200, getBlob: () => ({ getBytes: () => [1], getContentType: () => 'audio/mpeg' }) }; }
+    sent = JSON.parse(o.payload); return { getResponseCode: () => 200, getContentText: () => JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(raw(parts(6))) }] } }] }) }; } } });
+  vm.createContext(f); vm.runInContext(cut(gs, '// ── CALL AUDIT ──', '// ── /CALL AUDIT ──') + cut(gs, 'function auditFromUrl(', 'function _auditCols('), f);
+  f.auditFromUrl('https://res.cloudinary.com/x/video/upload/v1/r.mp4', 'Kamana', null);
+  A.deepEqual(got, ['https://res.cloudinary.com/x/video/upload/v1/r.mp3']);
+  A.equal(sent.contents[0].parts[1].inlineData.mimeType, 'audio/mp3');
+});
 test('doPost: audit runs after login check but before the 10-sec lock', () => {
   const src = cut(gs, 'function doPost(e)', '\nfunction saveLog');
   const i = src.indexOf("body.type === 'audit'"); A.ok(i > src.indexOf('AUTH: login') && i < src.indexOf('getScriptLock'));
@@ -75,6 +90,13 @@ test('auditBox: new audit shows parts, achha, sudhaar with aise bolo, agli call;
 test('auditBox: old audit still shows as before; NA shows a plain message', () => {
   const o = h.auditBox({ score: '5/5', checks: 'intro✓', note: 'ok', issues: 'koi nahi' }); A.ok(o.includes('5/5') && o.includes('koi nahi'));
   A.match(h.auditBox({ score: 'NA', note: 'Awaaz nahi', parts: [] }), /Awaaz nahi/); A.ok(!h.auditBox({ score: 'NA', note: 'x' }).includes('NA'));
+});
+test('purane audit (galat format se sune gaye) pe "Dobara audit karo"; naye (fx) pe nahi', () => {
+  vm.runInContext(cut(html, 'function auditBtn(', '// Recorded audio Blob'), h);
+  A.match(h.auditBtn('u', { v: 2, score: '60/100' }, 'L1', null), /Dobara audit karo/);
+  A.equal(h.auditBtn('u', { v: 2, fx: 1, score: '60/100' }, 'L1', null), '');
+  A.match(h.auditBtn('u', null, 'L1', null), />🎧 Audit</);
+  A.match(cut(html, 'async function auditRec(', '// ── AI se lead fill'), /fx:1/);
 });
 test('index auditRec: POST, sends follow-up details, no details in the URL', () => {
   const s = cut(html, 'async function auditRec(', '// ── AI se lead fill');

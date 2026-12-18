@@ -783,6 +783,13 @@ function _auditSchema(noRapport) {
     fixes:{ type:'ARRAY', items:{ type:'OBJECT', properties:{ said:str, say:str }, required:['said','say'] } },
     next:{ type:'ARRAY', items:str }, match:str, note:str } };
 }
+// App ki recording Cloudinary pe "video" (.mp4) banke padi hai. Gemini ko MP4 ko "mp3" bol ke bhejte the → awaaz aadhi-adhuri samajh aati thi.
+// Cloudinary .mp3 maango to wo khud asli MP3 bana deta hai (chhoti bhi).
+function _auditUrl(u) {
+  u = String(u || '');
+  if (!/^https:\/\/res\.cloudinary\.com\/[^?#]+\/video\/upload\//.test(u)) return u;
+  return /\/[^\/.]+$/.test(u) ? u + '.mp3' : u.replace(/\.[a-z0-9]+$/i, '.mp3');
+}
 function _isoPlus(d, n) { var t = new Date(d + 'T00:00:00Z'); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10); }
 function _auditClip(v, n) { return String(v == null ? '' : v).replace(/\s+/g, ' ').trim().slice(0, n); }
 
@@ -863,6 +870,7 @@ function auditRecording(fileId, noRapport, ctx) {
 
 function auditFromUrl(url, who, ctx) {
   if (!url) throw new Error('url nahi di');
+  url = _auditUrl(url);
   var res = UrlFetchApp.fetch(url, { muteHttpExceptions:true, followRedirects:true });
   if (res.getResponseCode() !== 200) throw new Error('recording fetch fail ' + res.getResponseCode());
   var blob = res.getBlob();

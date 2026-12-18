@@ -827,7 +827,7 @@ async function auditRec(leadId, recUrl, fuId){
     const j = await (await fetch(AUDIT_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({type:'audit',record:rec,idt:await _idt()})})).json();
     const r = j&&j.ok&&j.data; if(!r || !r.score) return false;
     const L = leads.find(x=>x.id===leadId); if(!L) return false;
-    const a = { v:2, score:r.score, note:r.note||'', parts:(r.parts||[]).map(p=>({l:p.l,s:p.s})), good:r.good||'', fixes:r.fixes||[], next:r.next||[], match:r.match||'' };
+    const a = { v:2, fx:1, score:r.score, note:r.note||'', parts:(r.parts||[]).map(p=>({l:p.l,s:p.s})), good:r.good||'', fixes:r.fixes||[], next:r.next||[], match:r.match||'' };
     if(fuId){ const fu=(L.followUps||[]).find(f=>f.id===fuId); if(!fu) return false; fu.audit=a; }
     else L.audit=a;
     await putLead(L);
@@ -910,7 +910,7 @@ function auditBox(a){
     ${(a.next||[]).length?sec('📞 Agli call me bolo',a.next.map(x=>`<div>“${esc(x)}”</div>`).join('')):''}`);
 }
 function auditBtn(rec,a,leadId,fuId){   // naya audit, ya purane haan/na wale ko naye tareeke se dobara
-  if(!rec||(a&&a.v===2&&a.score!=='NA')) return '';
+  if(!rec||(a&&a.v===2&&a.fx&&a.score!=='NA')) return '';   // fx = sahi MP3 se suna gaya; usse pehle wale dobara ho sakte hain
   return `<button class="btn ghost sm" style="margin:4px 0 2px" onclick="manualAudit(${leadId?`'${leadId}'`:'null'},${fuId?`'${fuId}'`:'null'},this)">🎧 ${a&&a.score?'Dobara audit karo':'Audit'}</button>`;
 }
 // Recorded audio Blob → Cloudinary (Saathi agent ke liye), playable URL wapas
