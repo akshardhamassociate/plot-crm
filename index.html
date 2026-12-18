@@ -523,6 +523,8 @@ const HELP=[
              en:{t:'Today, Reminders, Board, Colonies',s:['Today — today’s follow-ups.','Reminders — new + overdue leads (red = late). Clear them daily.','Board — leads in columns by stage.','Colonies — all leads of a colony in one place. 🔎 Search by name / number.']}},
  {icon:'✅',hi:{t:'काम (Tasks)',s:['🔁 Routine — KRA/KPI, ऑफिस की शीट से अपने आप आते हैं (रोज़ / हर हफ़्ते / हर महीने)।','🙋 Self — जो काम आपने खुद लिया। 📌 Assigned — किसी ने आपको दिया।','Tasks पेज: "Naya kaam" से किसी साथी को काम दें ("Kisi aur ko dena hai" चुनें) और देखें आपके दिए काम में क्या बाकी है।','जो काम बाकी है उसकी सुबह WhatsApp पर याद आएगी — "ज़िम्मेदारी ली: 4 दिन हुए · 2 दिन बचे"।','हर Done का सबूत Drive में आपके नाम → महीने → तारीख के फ़ोल्डर में सेव होता है।']},
              en:{t:'Tasks',s:['🔁 Routine — KRA/KPI, come automatically from the office sheet (daily / weekly / monthly).','🙋 Self — work you took on. 📌 Assigned — given to you by someone.','Tasks page: all your work; add a task or give one to a teammate (with a deadline).','Pending work gets a morning WhatsApp reminder.','Every Done proof is saved in Drive: your name → month → date folder.']}},
+ {icon:'🍽️',hi:{t:'My Plate — मीटिंग के काम',s:['Team → My Plate (या मेनू में 🍽️ My Plate)। मीटिंग और दिए गए काम यहाँ दिखते हैं — सिर्फ़ आपके।','नया काम आए तो Accept दबाएँ। नहीं हो पाएगा तो Objection — वजह लिखना ज़रूरी।','काम पूरा होने पर Done — proof (लिंक या फोटो) और क्या हुआ एक लाइन में।','+ बटन से अपने लिए या किसी और के लिए काम जोड़ें: काम, deadline, Function ज़रूरी।','Admin को "Sabka kaam", Manager को अपने Function के काम दिखते हैं।']},
+             en:{t:'My Plate — meeting tasks',s:['Team → My Plate (or 🍽️ My Plate in the menu). Meeting and assigned tasks show here — only yours.','New task? Tap Accept. Cannot do it? Objection — a reason is required.','When finished, tap Done — proof (link or photo) and one line on the result.','The + button adds a task for you or someone else: task, deadline and Function are required.','Admins see "Sabka kaam"; managers see their own Function\u2019s tasks.']}},
  {icon:'📋',hi:{t:'Huddle — आज का काम',s:['Huddle खोलें — आज की पूरी लिस्ट अपने आप दिखेगी।','सुबह 11 बजे तक "👍 Aaj ki list dekh li" दबाएँ (या कोई काम Done करें) — Plan का पॉइंट इसी से मिलता है।','हर काम पर ✅ Done = क्या किया लिखें / फोटो लगाएँ (सबूत ज़रूरी)। ✕ Nahi hua = वजह लिखें (ज़रूरी)।','लिस्ट के बाहर कोई काम? नीचे "Aur kaam likho" में लिखकर "Jodo" दबाएँ।','शाम 6 बजे तक हर काम पर Done या Nahi hua — तभी Report का पॉइंट मिलेगा। कोई Save / Submit बटन नहीं है।']},
              en:{t:'Huddle — today\u2019s work',s:['Open Huddle — today\u2019s full list shows by itself.','By 11 AM tap "👍 Aaj ki list dekh li" (or mark any task Done) — that gives the Plan point.','✅ Done = write what you did / add a photo (proof required). ✕ Nahi hua = write the reason (required).','Work not on the list? Type it in "Aur kaam likho" and tap "Jodo".','By 6 PM every task needs Done or Nahi hua — that gives the Report point. There is no Save / Submit button.']}},
  {icon:'🏆',hi:{t:'Score Board (हफ़्ते के 100 नंबर)',s:['30 नंबर — अनुशासन: Punch In + सुबह का Plan (11 बजे तक) + शाम की Report (6 बजे तक)।','70 नंबर — काम: इस हफ़्ते जितने काम का समय था, उनमें से कितने Done हुए।','जिस दिन काम छूटा वह "छूटे" में गिना जाता है। Leave, छुट्टी और रविवार नहीं गिने जाते।','हफ़्ते में सबसे ऊपर = 🏆 Star of the Week।']},
@@ -954,6 +956,7 @@ function sideHTML(){
       <button class="nav-item ${route.view==='home'?'on':''}" onclick="openHome()">${IC.home} Home</button>
       <button class="nav-item ${route.view==='huddle'?'on':''}" onclick="openHuddle()">${IC.inbox} Huddle</button>
       <button class="nav-item ${route.view==='tasks'?'on':''}" onclick="openTasks()">✅ Tasks</button>
+      <button class="nav-item ${route.view==='plate'?'on':''}" onclick="openPlate()">🍽️ My Plate</button>
       <button class="nav-item ${route.view==='att'?'on':''}" onclick="openAtt()">${IC.check} Attendance</button>
       <button class="nav-item ${route.view==='wall'?'on':''}" onclick="openWall()">${IC.wall} Wall</button>
       <button class="nav-item ${route.view==='help'?'on':''}" onclick="tab('help')">❓ Help</button>
@@ -970,11 +973,11 @@ function sideHTML(){
   const hot = leads.filter(L=>L.status==='hot').length;
   const booked = leads.filter(L=>L.status==='booked').length;
   const stat = (n,t,onclick,cls='')=>`<div class="stat ${cls}" onclick="${onclick}"><div class="n">${n}</div><div class="t">${t}</div></div>`;
-  const crm = route.view!=='huddle' && route.view!=='att';   // CRM stats/tools sirf CRM tabs pe (Huddle/Attendance saaf rahein)
+  const crm = !['huddle','att','plate'].includes(route.view);   // CRM stats/tools sirf CRM tabs pe (Huddle/Attendance saaf rahein)
   return `<aside class="side">
     <div class="brand">
       <img src="logo.png" class="brand-logo" alt="Akshardham Associates" onerror="this.style.display='none'">
-      <div class="grow"><h1>Plot CRM</h1><div class="sub">${crm?`${leads.length} leads${overdue?` · ${overdue} overdue`:''}`:(route.view==='att'?'Attendance':'Daily Huddle')}</div></div>
+      <div class="grow"><h1>Plot CRM</h1><div class="sub">${crm?`${leads.length} leads${overdue?` · ${overdue} overdue`:''}`:(route.view==='att'?'Attendance':route.view==='plate'?'My Plate':'Daily Huddle')}</div></div>
       <div class="hdr-actions">
         <button class="iconbtn" onclick="tab('forms')" title="Forms"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M9 13h6M9 17h6"/></svg></button>
         <button class="iconbtn" onclick="doLogout()" title="Log out">${IC.logout}</button>
@@ -994,6 +997,7 @@ function sideHTML(){
       <button class="nav-item ${route.view==='team'?'on':''}" onclick="openTeam()">${IC.team} Team</button>
       <button class="nav-item ${route.view==='huddle'?'on':''}" onclick="openHuddle()">${IC.inbox} Huddle</button>
       <button class="nav-item ${route.view==='tasks'?'on':''}" onclick="openTasks()">✅ Tasks</button>
+      <button class="nav-item ${route.view==='plate'?'on':''}" onclick="openPlate()">🍽️ My Plate</button>
       <button class="nav-item ${route.view==='att'?'on':''}" onclick="openAtt()">${IC.check} Attendance</button>
       ${canViewAllHA()?`<button class="nav-item ${route.view==='board'?'on':''}" onclick="openBoard()">${IC.board} Score Board</button>`:''}
       ${synAllowed()?`<button class="nav-item ${route.view==='synopsis'?'on':''}" onclick="openSynopsis()">📊 Synopsis</button>`:''}
@@ -4839,6 +4843,164 @@ function tallyCardHTML(){
       <span style="font-size:1.4rem">📞</span><span style="flex:1;text-align:left"><b style="font-size:.95rem;margin:0">Aaj ki call ginti bharo</b><span style="text-transform:none;letter-spacing:0;font-weight:600;font-size:.72rem">Kitni calls ki · kitni positive — 30 second</span></span></button>`;
 }
 
+// ── MY PLATE ──  (Google Sheet "My_Plate_Meeting_Tasks" ka kaam — server: Code.gs mpCall_. Neeche ke helper test chalata hai.)
+const PL_OPEN = ['Assigned','Accepted','In Progress','Objection'];
+function plSaturday(d){ const t=new Date(d+'T00:00:00Z'); t.setUTCDate(t.getUTCDate()+(6-t.getUTCDay()+7)%7); return t.toISOString().slice(0,10); }
+function plPlus(d,n){ const t=new Date(d+'T00:00:00Z'); t.setUTCDate(t.getUTCDate()+n); return t.toISOString().slice(0,10); }
+function plBadge(n){ if(n==null) return null; if(n<0) return [(-n)+' din late','red']; if(n===0) return ['Aaj','amber']; return n<=3?[n+' din bache','amber']:null; }
+function plTabs(ts,d){ const wk=plPlus(d,-7);
+  return { naye:ts.filter(t=>t.status==='Assigned'), chal:ts.filter(t=>['Accepted','In Progress','Objection'].includes(t.status)),
+           done:ts.filter(t=>t.status==='Done'&&(t.doneOn||'')>=wk) }; }
+function plCounts(ts){ const o=ts.filter(t=>PL_OPEN.includes(t.status)), has=t=>t.daysLeft!=null;
+  return { open:o.length, overdue:o.filter(t=>has(t)&&t.daysLeft<0).length, next7:o.filter(t=>has(t)&&t.daysLeft>=0&&t.daysLeft<=7).length,
+           accept:o.filter(t=>t.status==='Assigned'&&t.myRole!=='Support').length }; }
+// ── /MY PLATE helpers ──
+let pl = { me:null, tasks:[], loaded:false, err:'', scope:'mine', tab:'naye', fPerson:'', fFn:'', busy:false, today:today() };
+async function plApi(action,data){
+  if(!navigator.onLine) throw new Error('Offline hai — net aane par dobara karo.');
+  const r=await fetch(AUDIT_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({type:'plate',action,data:data||{},idt:await _idt()})});
+  const j=await r.json(); if(!j.ok) throw new Error(j.error||'Server se jawab nahi aaya'); return j.data;
+}
+function openPlate(){ route.view='plate'; route.id=null; render(); window.scrollTo(0,0); plLoad(); }
+async function plLoad(){
+  pl.err='';
+  try{ if(!pl.me) pl.me=await plApi('me');
+       const r=await plApi('plate.list',{scope:pl.scope}); pl.tasks=r.tasks; pl.today=r.today; pl.loaded=true; }
+  catch(e){ pl.err=e.message; }
+  if(route.view==='plate') render();
+}
+const plFind = id => pl.tasks.find(t=>t.id===id);
+function plMerge(t){ const i=pl.tasks.findIndex(x=>x.id===t.id); if(i>=0) pl.tasks[i]=t; }
+function plScope(s){ pl.scope=s; pl.fPerson=''; pl.fFn=''; pl.loaded=false; render(); plLoad(); }
+function plateHTML(){
+  const m=pl.me;
+  if(!pl.loaded||!m) return `<div class="main-inner"><div class="page-title">🍽️ My Plate</div>
+    ${pl.err?`<div class="card" style="padding:14px;color:#b91c1c;margin-top:12px">${esc(pl.err)}</div><button class="btn sm" style="margin-top:10px" onclick="plLoad()">Dobara try karo</button>`:'<div class="tiny" style="margin-top:12px">Load ho raha…</div>'}</div>`;
+  const lead=m.role==='Admin'||m.role==='Manager', all=pl.scope!=='mine';
+  let ts=pl.tasks; if(all){ if(pl.fPerson) ts=ts.filter(t=>t.person===pl.fPerson); if(pl.fFn) ts=ts.filter(t=>t.fn===pl.fFn); }
+  const n=plCounts(ts), tb=plTabs(ts,pl.today), list=tb[pl.tab]||[];
+  const box=(v,l,k)=>{ const s=k==='red'?'background:#fdecec;color:#C62828':k==='org'?'background:#fdf1e7;color:#C55A11':'background:rgba(255,255,255,.12);color:#fff';
+    return `<div style="${s};border-radius:12px;padding:8px 4px;text-align:center"><div style="font-size:1.25rem;font-weight:800">${v}</div><div style="font-size:.68rem;opacity:.9">${l}</div></div>`; };
+  const fns=m.role==='Admin'?m.functions:m.myFunctions, persons=[...new Set(pl.tasks.map(t=>t.person).filter(Boolean))].sort();
+  const tab=(k,l)=>`<button onclick="pl.tab='${k}';render()" style="flex:1;border:0;background:none;padding:11px 0;font:inherit;font-weight:700;cursor:pointer;color:${pl.tab===k?'#1F3864':'var(--muted)'};border-bottom:3px solid ${pl.tab===k?'#C55A11':'transparent'}">${l} (${tb[k].length})</button>`;
+  return `<div class="main-inner">
+    <div style="background:#1F3864;color:#fff;border-radius:18px;padding:16px">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px">
+        <div style="min-width:0"><div style="font-size:1.35rem;font-weight:800">My Plate</div>
+          <div style="font-size:.78rem;opacity:.85">${esc(m.name)} · ${esc(m.role)}${m.accountableTo?' · Accountable: '+esc(m.accountableTo):''}</div></div>
+        <div style="width:42px;height:42px;flex:none;border-radius:50%;background:#C55A11;display:grid;place-items:center;font-weight:800">${esc(m.name.charAt(0))}</div></div>
+      <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:7px;margin-top:12px">
+        ${box(n.open,'Open')}${box(n.overdue,'Overdue',n.overdue?'red':'')}${box(n.next7,'Agle 7 din')}${box(n.accept,'Accept baaki',n.accept?'org':'')}</div>
+    </div>
+    ${navigator.onLine?'':'<div class="card" style="padding:9px 12px;margin-top:10px;background:#fef3c7;color:#92400e;font-weight:700">📴 Offline — purani list dikh rahi hai, abhi badlav nahi ho sakta.</div>'}
+    ${pl.err?`<div class="tiny" style="color:#b91c1c;margin-top:8px">${esc(pl.err)}</div>`:''}
+    <div class="row" style="justify-content:space-between;align-items:center;gap:8px;margin-top:12px;flex-wrap:wrap">
+      ${lead?`<span class="att-seg"><button class="${all?'':'on'}" onclick="plScope('mine')">Mera kaam</button><button class="${all?'on':''}" onclick="plScope('all')">${m.role==='Admin'?'Sabka kaam (Admin)':'Team ('+esc(m.myFunctions.join(', ')||'—')+')'}</button></span>`:'<span></span>'}
+      <button class="btn ghost sm" onclick="plLoad()">↻ Refresh</button></div>
+    ${all?`<div class="grid2" style="margin-top:8px"><select onchange="pl.fPerson=this.value;render()"><option value="">Sab log</option>${persons.map(p=>`<option ${p===pl.fPerson?'selected':''}>${esc(p)}</option>`).join('')}</select>
+      ${fns.length>1?`<select onchange="pl.fFn=this.value;render()"><option value="">Saare Function</option>${fns.map(f=>`<option ${f===pl.fFn?'selected':''}>${esc(f)}</option>`).join('')}</select>`:'<span></span>'}</div>`:''}
+    <div style="display:flex;border-bottom:1px solid var(--line);margin:10px 0 12px">${tab('naye','Naye')}${tab('chal','Chal rahe')}${tab('done','Ho gaye')}</div>
+    ${list.length?list.map(plCard).join(''):`<div class="empty">${pl.tab==='naye'?'Koi naya kaam nahi 👍':pl.tab==='chal'?'Abhi kuch chal nahi raha':'Pichhle 7 din me kuch band nahi hua'}</div>`}
+    <div style="height:80px"></div>
+    <button onclick="plAddOpen()" title="Naya kaam" style="position:fixed;right:18px;bottom:86px;width:58px;height:58px;border-radius:50%;border:0;background:#C55A11;color:#fff;font-size:30px;box-shadow:0 8px 20px -6px rgba(197,90,17,.6);cursor:pointer;z-index:40">+</button>
+  </div>`;
+}
+function plCard(t){
+  const m=pl.me, all=pl.scope!=='mine', mine=t.myRole==='Owner'||m.role==='Admin', b=plBadge(PL_OPEN.includes(t.status)?t.daysLeft:null);
+  const chip=(x,bg,fg)=>x?`<span style="background:${bg};color:${fg};border-radius:6px;padding:2px 8px;font-size:.72rem;font-weight:700">${esc(x)}</span>`:'';
+  const pc={High:['#fdecec','#C62828'],Medium:['#fdf1e7','#C55A11']}[t.priority]||['#eef2f7','#475569'];
+  const G='background:#2E7D32;color:#fff;border:0', R='background:#fff;color:#C62828;border:1.5px solid #C62828';
+  const btn=(l,st,on)=>`<button class="btn" style="flex:1;min-height:44px;${st}" onclick="${on}">${l}</button>`, q=`'${esc(t.id)}'`;
+  let act='';
+  if(t.status==='Assigned') act=mine?`<div class="row" style="gap:9px;margin-top:10px">${btn('Accept',G,`plStatus(${q},'accept')`)}${btn('Objection',R,`plObjOpen(${q})`)}</div>`:'<div class="tiny" style="margin-top:8px">Accept baaki</div>';
+  else if(t.status==='Accepted'||t.status==='In Progress') act=`<div class="tiny" style="margin-top:8px">${t.status==='In Progress'?'▶ Chal raha':'✓ Accepted'} · Monitor: ${esc(t.monitor||'—')}</div>
+    ${mine?`<div class="row" style="gap:9px;margin-top:8px">${t.status==='Accepted'?btn('Shuru kiya','background:#fff;color:#1F3864;border:1.5px solid #1F3864',`plStatus(${q},'start')`):''}${btn('Done',G,`plDoneOpen(${q})`)}</div>`:''}`;
+  else if(t.status==='Objection') act=`<div class="tiny" style="margin-top:8px;color:#C62828">Objection bheja · Manager / Admin decide karenge${t.objection?'<br>Wajah: '+esc(t.objection):''}</div>`;
+  else if(t.status==='Done') act=`<div class="tiny" style="margin-top:8px;color:#2E7D32">✅ Ho gaya${t.doneOn?' · '+fmtDate(t.doneOn):''}${t.proofLink?' · Proof: '+t.proofLink.split('\n').map(x=>/^https?:/.test(x)?`<a href="${esc(x)}" target="_blank" rel="noopener">link</a>`:esc(x)).join(', '):''}${t.actual?'<br>Result: '+esc(t.actual):''}</div>`;
+  const note=(t.myRole||m.role==='Admin')&&t.status!=='Dropped'?`<a href="#" onclick="plNoteOpen(${q});return false" style="font-size:.76rem;font-weight:700">📝 Note</a>`:'';
+  return `<div class="card" style="padding:14px;margin-bottom:10px">
+    <div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><span class="tiny"><b>${esc(t.id)}</b> · ${esc(all?(t.person||'—')+(t.myRole?' ('+t.myRole+')':''):t.myRole)}</span>
+      ${b?`<span style="font-size:.72rem;font-weight:800;border-radius:999px;padding:3px 9px;${b[1]==='red'?'background:#fdecec;color:#C62828':'background:#fef3c7;color:#92400e'}">${b[0]}</span>`:''}</div>
+    <div style="font-weight:700;margin-top:6px;line-height:1.35">${esc(t.task)}</div>
+    <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:8px">${chip(t.priority,pc[0],pc[1])}${chip(t.fn,'#e8edf7','#1F3864')}${chip(t.rock,'#f3e8ff','#6b21a8')}
+      <span class="tiny">${t.deadline?'Deadline '+fmtDate(t.deadline):'Deadline nahi'}</span><span style="margin-left:auto">${note}</span></div>
+    ${act}</div>`;
+}
+async function plStatus(id,action,extra){
+  if(pl.busy) return false; pl.busy=true;
+  try{ plMerge(await plApi('task.status',Object.assign({taskId:id,action},extra||{})));
+       toast({accept:'Accept ho gaya ✓',start:'Shuru ✓',done:'Done ✓',objection:'Objection bhej diya'}[action]||'Save ✓'); }
+  catch(e){ alert(e.message); pl.busy=false; return false; }
+  pl.busy=false; render(); return true;
+}
+const plClose = () => { const m=document.querySelector('.modal-bg'); if(m) m.remove(); };
+function plDoneOpen(id){ const t=plFind(id); if(!t) return;
+  modal(`<h2>✅ Kaam ho gaya</h2><div class="msub">${esc(t.id)} · ${esc(t.task)}</div>
+    <div class="field"><label>Proof ${t.proof?'* ('+esc(t.proof)+')':'(optional)'}</label><input id="pl_proof" placeholder="Link paste karo"></div>
+    <div class="field"><label>Ya photo chuno</label><input id="pl_file" type="file" accept="image/*"></div>
+    <div class="field"><label>Actual Result</label><input id="pl_actual" placeholder="Ek line me — kya hua"></div>
+    <div class="row" style="gap:11px"><button class="btn ghost grow" onclick="plClose()">Cancel</button>
+      <button class="btn grow" style="background:#2E7D32" onclick="plDoneSave('${esc(id)}',this)">${IC.check} Done</button></div>`);
+}
+async function plDoneSave(id,btn){ const t=plFind(id); if(!t) return;
+  let proof=val('pl_proof'); const f=document.getElementById('pl_file');
+  btn.disabled=true;
+  if(f&&f.files&&f.files[0]){ btn.textContent='Photo upload…'; const u=await uploadFile('pl_file'); if(/^https?:/.test(u||'')) proof=proof?proof+'\n'+u:u; }
+  if(t.proof&&!proof){ alert('Proof zaroori hai ('+t.proof+') — link daalo ya photo chuno.'); btn.disabled=false; btn.textContent='Done'; return; }
+  if(await plStatus(id,'done',{proof,actual:val('pl_actual')})) plClose(); else { btn.disabled=false; btn.textContent='Done'; }
+}
+function plObjOpen(id){ const t=plFind(id); if(!t) return;
+  modal(`<h2>✋ Objection</h2><div class="msub">${esc(t.id)} · ${esc(t.task)}</div>
+    <div class="field"><label>Wajah * (kyun nahi ho payega / kise dena chahiye)</label><textarea id="pl_reason" rows="3" placeholder="Jaise: pehle se 16 kaam hain, Rashid ji free hain"></textarea></div>
+    <div class="row" style="gap:11px"><button class="btn ghost grow" onclick="plClose()">Cancel</button>
+      <button class="btn grow" style="background:#C62828" onclick="plObjSave('${esc(id)}')">Bhejo</button></div>`);
+}
+async function plObjSave(id){ const r=val('pl_reason'); if(r.length<5){ alert('Wajah likho (kam se kam 5 akshar).'); return; }
+  if(await plStatus(id,'objection',{reason:r})) plClose(); }
+function plNoteOpen(id){ const t=plFind(id); if(!t) return;
+  modal(`<h2>📝 Note</h2><div class="msub">${esc(t.id)} · ${esc(t.task)}</div>
+    ${t.note?`<div class="tiny" style="white-space:pre-line;max-height:30vh;overflow:auto;margin-bottom:10px">${esc(t.note)}</div>`:''}
+    <div class="field"><label>Naya note</label><input id="pl_note" placeholder="Kya update hai"></div>
+    <div class="row" style="gap:11px"><button class="btn ghost grow" onclick="plClose()">Cancel</button><button class="btn grow" onclick="plNoteSave('${esc(id)}',this)">Save</button></div>`);
+}
+async function plNoteSave(id,btn){ const x=val('pl_note'); if(x.length<2) return; btn.disabled=true;
+  try{ plMerge(await plApi('task.note',{taskId:id,text:x})); plClose(); toast('Note save ✓'); render(); }catch(e){ alert(e.message); btn.disabled=false; } }
+function plSeg(b){ b.parentNode.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));
+  const d=document.getElementById('pa_date'); if(d&&b.parentNode.id==='pa_dl') d.style.display=b.dataset.v==='pick'?'':'none'; }
+function plMonLive(){ const fn=val('pa_fn'); document.getElementById('pa_mon').textContent=fn?(pl.me.monitors[fn]||'Krishan ji'):'—'; }
+function plAddOpen(){
+  const m=pl.me; if(!m){ alert('Pehle My Plate load hone do.'); return; }
+  const d=today(), opt=a=>a.map(x=>`<option>${esc(x)}</option>`).join(''), seg=(v,l,on)=>`<button class="${on?'on':''}" data-v="${v}" onclick="plSeg(this)">${l}</button>`;
+  modal(`<h2>➕ Naya kaam</h2>
+    <div class="field"><label>Kiske liye *</label><select id="pa_person"><option value="">Apne liye (${esc(m.name)})</option>${opt(m.people.filter(p=>p!==m.name))}</select></div>
+    <div class="field"><label>Kaam *</label><div style="display:flex;gap:8px"><textarea id="pa_task" rows="3" style="flex:1" placeholder="Kya karna hai, saaf likho"></textarea>
+      <button class="btn" disabled title="Jald aa raha hai" style="flex:none;background:#C55A11;opacity:.5;min-width:48px">🎤</button></div>
+      <div class="tiny">Mic: apni bhasha me bolo, AI theek se likh dega (jald aa raha hai)</div></div>
+    <div class="field"><label>Deadline *</label><span class="att-seg" id="pa_dl">${seg(d,'Aaj')}${seg(plPlus(d,1),'Kal',1)}${seg(plSaturday(d),'Is hafte')}${seg('pick','Date chuno')}</span>
+      <input id="pa_date" type="date" min="${d}" style="display:none;margin-top:8px"></div>
+    <div class="field"><label>Priority</label><span class="att-seg" id="pa_pri">${seg('High','High')}${seg('Medium','Medium',1)}${seg('Low','Low')}</span></div>
+    <div class="grid2"><div class="field"><label>Function *</label><select id="pa_fn" onchange="plMonLive()"><option value="">Chuno</option>${opt(m.functions)}</select></div>
+      <div class="field"><label>Rock</label><select id="pa_rock"><option value="">Exceptional (kisi Rock se nahi)</option>${opt(m.rocks)}</select></div></div>
+    <div class="field"><label>Expected Result (kaam se kya hona chahiye)</label><input id="pa_exp" placeholder="Jaise: har aadmi ko apna kaam dikhe"></div>
+    <div style="border:1px dashed var(--line);border-radius:10px;padding:9px 11px;font-size:.8rem;margin-bottom:12px">Assign kisne kiya: <b>${esc(m.name)}</b> (login se)<br>Monitored By: <b id="pa_mon">—</b> (Function se apne aap)</div>
+    <details style="margin-bottom:12px"><summary style="font-weight:700;cursor:pointer">More</summary>
+      <div class="field" style="margin-top:10px"><label>Support / Co-owner (comma se)</label><input id="pa_sup" placeholder="Jaise: Rupesh ji, Ankush ji"></div>
+      <div class="grid2"><div class="field"><label>Proof to be Attached</label><select id="pa_proof"><option value="">—</option>${opt(['Document / Link','Photo','Call Recording','Selfie + Recording','Screenshot','Demo','Report'])}</select></div>
+        <div class="field"><label>Report Type</label><select id="pa_rep">${opt(['On Completion','Daily','Weekly'])}</select></div></div>
+      <div class="field"><label>Objective</label><input id="pa_obj" placeholder="Kyun zaroori hai"></div></details>
+    <button class="btn wide" style="background:#2E7D32;min-height:48px" onclick="plAddSave(this)">Kaam save karo</button>`);
+}
+async function plAddSave(btn){
+  const m=pl.me, dv=_segVal('pa_dl'), deadline=dv==='pick'?val('pa_date'):dv;
+  const data={ person:val('pa_person')||m.name, task:val('pa_task'), deadline, fn:val('pa_fn'), priority:_segVal('pa_pri')||'Medium', rock:val('pa_rock'),
+    expected:val('pa_exp'), support:val('pa_sup'), proof:val('pa_proof'), report:val('pa_rep'), objective:val('pa_obj') };
+  if(!data.task||!deadline||!data.fn){ alert('Kaam, Deadline aur Function zaroori hain.'); return; }
+  btn.disabled=true; btn.textContent='Save ho raha…';
+  try{ const r=await plApi('task.add',data); plClose(); toast(r.taskId+' save ho gaya'); pl.tab=data.person===m.name?'chal':'naye'; await plLoad(); }
+  catch(e){ alert(e.message); btn.disabled=false; btn.textContent='Kaam save karo'; }
+}
+// ── /MY PLATE ──
+
 // ════ TEAM HUB ════
 function openTeam(){ route.view='team'; route.id=null; render(); window.scrollTo(0,0); }
 function teamHTML(){
@@ -4850,6 +5012,7 @@ function teamHTML(){
     <div style="margin-top:16px">
       ${card('📝','Daily Huddle','Kal/aaj ke task + issues','openHuddle()')}
       ${card('✅','Tasks','Routine · Self · Assigned — pending + proof','openTasks()')}
+      ${card('🍽️','My Plate','Meeting ke kaam — Accept / Objection / Done','openPlate()')}
       ${isAdmin()?card('📇','Team WhatsApp numbers','Tag karne par inhi numbers pe WhatsApp jaata hai','openTeamPhones()'):''}
       ${card('✅','Attendance','Punch in/out + board','openAtt()')}
       ${admin?card('📊','Score Board','Att/Plan/Report + weekly score','openBoard()'):''}
@@ -4920,6 +5083,7 @@ function render(){
                   route.view==='wall' ? wallHTML() :
                   route.view==='huddle' ? huddleHTML() :
                   route.view==='tasks' ? tasksHTML() :
+                  route.view==='plate' ? plateHTML() :
                   route.view==='forms' ? formsHTML() :
                   route.view==='help' ? helpHTML() :
                   route.view==='kanban' ? kanbanHTML() :
@@ -4994,6 +5158,7 @@ function _deepOpen(hv){
   else if(hv==='att') openAtt();
   else if(hv==='huddle') openHuddle();
   else if(hv==='tasks') openTasks();
+  else if(hv==='plate') openPlate();
   else if(hv==='board'){ if(canViewAllHA()) openBoard(); }
   else if(hv==='wall') openWall();
 }

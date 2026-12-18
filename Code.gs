@@ -207,6 +207,11 @@ function doPost(e) {
       .setMimeType(ContentService.MimeType.JSON);
   }
 
+  // My Plate (Google Sheet) — likhne wale kaam apna lock khud lete hain, padhna bina ruke
+  if (body.type === 'plate') {
+    return ContentService.createTextOutput(JSON.stringify(mpHandle_(email, body.action, body.data || {}))).setMimeType(ContentService.MimeType.JSON);
+  }
+
   // Call audit — lock se pehle: AI 20-40 sec leta hai, tab tak baaki team ke save ruk jaate
   if (body.type === 'audit') {
     let out;
@@ -1525,4 +1530,171 @@ function installWeeklyBackup() {
   ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'backupFirestore') ScriptApp.deleteTrigger(t); });
   ScriptApp.newTrigger('backupFirestore').timeBased().onWeekDay(ScriptApp.WeekDay.SUNDAY).atHour(2).create();
   Logger.log('✅ Weekly backup chalu — har Sunday ~2 baje raat (India time).');
+}
+
+// ── MY PLATE ──
+// "My_Plate_Meeting_Tasks" Google Sheet hi asli data hai — app sirf yahan se padhta/likhta hai.
+// Sheet ki apni script (onEdit, Meeting AI form) alag hai; use yahan se nahi chhedte.
+// Login → Users tab (A Login email, B Naam jaisa Lists!A me, C Role Admin/Manager/Member, D Accountable To, E Manager ke Function, comma se).
+var MP_SHEET_ID = '14JJ6ZuXMby5TU6TgHSpH-GUSzICE1SYIp940qzAjzPY';
+var MPC = { id:1, meetingId:2, source:4, by:5, person:6, support:7, task:8, objective:9, deadline:10, priority:11, proof:12,
+  report:13, monitor:14, status:15, objection:16, proofLink:17, note:18, feedback:19, acceptedOn:20, doneOn:21, updated:22,
+  fn:26, rock:27, expected:29, actual:30 };
+var MP_FIRST = 2, MP_LAST = 501, MP_NCOL = 30;
+var MP_FORMULA = [1, 3, 23, 24, 25, 28];   // A (Task ID) + C, W, X, Y, AB formula — kabhi nahi likhna
+var MP_WRITES = ['task.add', 'task.status', 'task.note'];
+var MP_TZ = '';   // sheet ka timezone (mpHandle_ bharta hai) — script aur sheet ka timezone alag ho to bhi tareekh na khiske
+var MP_MON = ['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec'];
+
+function mp2_(n) { return ('0' + n).slice(-2); }
+function mpTrim_(v) { return String(v == null ? '' : v).trim(); }
+function mpSame_(a, b) { return mpTrim_(a).toLowerCase() === mpTrim_(b).toLowerCase(); }
+function mpSplit_(s) { return mpTrim_(s).split(',').map(mpTrim_).filter(String); }
+function mpIso_(v) {
+  if (v && typeof v.getFullYear === 'function') return isNaN(v) ? '' : MP_TZ ? Utilities.formatDate(v, MP_TZ, 'yyyy-MM-dd') : v.getFullYear() + '-' + mp2_(v.getMonth() + 1) + '-' + mp2_(v.getDate());
+  var s = mpTrim_(v), m;
+  if ((m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/))) return m[1] + '-' + mp2_(m[2]) + '-' + mp2_(m[3]);
+  if ((m = s.match(/^(\d{1,2})[-\s]([A-Za-z]{3})[A-Za-z]*[-\s,]*(\d{4})/)) && MP_MON.indexOf(m[2].toLowerCase()) >= 0)
+    return m[3] + '-' + mp2_(MP_MON.indexOf(m[2].toLowerCase()) + 1) + '-' + mp2_(m[1]);
+  if ((m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/))) return m[3] + '-' + mp2_(m[2]) + '-' + mp2_(m[1]);
+  return '';
+}
+function mpDate_(iso) { if (MP_TZ) return Utilities.parseDate(iso, MP_TZ, 'yyyy-MM-dd'); var p = iso.split('-'); return new Date(+p[0], +p[1] - 1, +p[2]); }
+function mpDays_(from, to) { var a = from.split('-'), b = to.split('-'); return Math.round((Date.UTC(+b[0], b[1] - 1, +b[2]) - Date.UTC(+a[0], a[1] - 1, +a[2])) / 864e5); }
+
+function mpLists_(book) {
+  var rows = book.getSheetByName('Lists').getRange(2, 1, 39, 12).getValues(), out = { people:[], functions:[], monitors:{}, rocks:[] };
+  rows.forEach(function (r) {
+    if (mpTrim_(r[0])) out.people.push(mpTrim_(r[0]));
+    if (mpTrim_(r[10])) { out.functions.push(mpTrim_(r[10])); out.monitors[mpTrim_(r[10])] = mpTrim_(r[11]); }
+  });
+  var rk = book.getSheetByName('Rocks');
+  if (rk) rk.getRange(2, 2, 59, 1).getValues().forEach(function (r) { if (mpTrim_(r[0])) out.rocks.push(mpTrim_(r[0])); });
+  return out;
+}
+function mpMe_(book, email) {
+  var sh = book.getSheetByName('Users');
+  if (!sh) throw new Error('Sheet me "Users" tab nahi hai — Admin banaye.');
+  var u = sh.getRange(2, 1, 199, 5).getValues().filter(function (r) { return mpTrim_(r[0]) && mpSame_(r[0], email); })[0];
+  if (!u || !mpTrim_(u[1])) throw new Error('Aapka naam My Plate ki Users list me nahi hai — Admin se apna naam jodwao.');
+  var role = ({ admin:'Admin', manager:'Manager' })[mpTrim_(u[2]).toLowerCase()] || 'Member';
+  return { name: mpTrim_(u[1]), role: role, accountableTo: mpTrim_(u[3]), myFunctions: role === 'Manager' ? mpSplit_(u[4]) : [] };
+}
+function mpTask_(r, today, me) {
+  var t = {}; Object.keys(MPC).forEach(function (k) { t[k] = mpTrim_(r[MPC[k] - 1]); });
+  ['deadline', 'acceptedOn', 'doneOn'].forEach(function (k) { t[k] = mpIso_(r[MPC[k] - 1]); });
+  delete t.updated;
+  t.daysLeft = t.deadline ? mpDays_(today, t.deadline) : null;
+  t.myRole = mpSame_(t.person, me.name) ? 'Owner' : (mpSplit_(t.support).some(function (s) { return mpSame_(s, me.name); }) ? 'Support' : '');
+  return t;
+}
+function mpRows_(sh, last) { return sh.getRange(MP_FIRST, 1, last - MP_FIRST + 1, MP_NCOL).getValues(); }
+function mpSet_(sh, row, col, v) {
+  if (MP_FORMULA.indexOf(col) >= 0) throw new Error('internal: column ' + col + ' pe likhna mana hai');
+  sh.getRange(row, col).setValue(v);
+}
+function mpStamp_(now, name) { var d = mpIso_(now).split('-'); return '[' + d[2] + '-' + MP_MON[d[1] - 1].replace(/^./, function (x) { return x.toUpperCase(); }) + ' ' + name + '] '; }
+function mpAppend_(old, line) { old = mpTrim_(old); return old ? old + '\n' + line : line; }
+
+// env = { book, now, last? } — test me nakli sheet, asli me SpreadsheetApp.openById
+function mpCall_(email, action, data, env) {
+  var book = env.book, now = env.now, today = mpIso_(now), last = env.last || MP_LAST;
+  var me = mpMe_(book, email), admin = me.role === 'Admin';
+  if (action === 'me') { var L = mpLists_(book); me.people = L.people; me.functions = L.functions; me.monitors = L.monitors; me.rocks = L.rocks; return me; }
+  var sh = book.getSheetByName('Task_Master');
+
+  if (action === 'plate.list') {
+    var scope = data.scope || 'mine';
+    if (scope !== 'mine' && !admin && !(scope === 'all' && me.role === 'Manager')) throw new Error('Sabke kaam sirf Admin / Manager dekh sakte hain.');
+    var tasks = mpRows_(sh, last).filter(function (r) { return mpTrim_(r[0]) && mpTrim_(r[MPC.task - 1]); })
+      .map(function (r) { return mpTask_(r, today, me); })
+      .filter(function (t) {
+        if (scope === 'mine') return !!t.myRole;
+        if (scope === 'person') return mpSame_(t.person, data.person) || mpSplit_(t.support).some(function (s) { return mpSame_(s, data.person); });
+        return admin || !!t.myRole || me.myFunctions.some(function (f) { return mpSame_(f, t.fn); });
+      });
+    tasks.sort(function (a, b) { return (a.deadline || '9999') < (b.deadline || '9999') ? -1 : (a.deadline || '9999') > (b.deadline || '9999') ? 1 : 0; });
+    return { tasks: tasks, today: today };
+  }
+
+  if (action === 'task.add') {
+    var Ls = mpLists_(book), pick = function (list, v) { return list.filter(function (x) { return mpSame_(x, v); })[0] || ''; };
+    var f = data, miss = [];
+    var task = mpTrim_(f.task), deadline = mpIso_(f.deadline), fn = pick(Ls.functions, f.fn), person = pick(Ls.people, mpTrim_(f.person) || me.name);
+    if (!task) miss.push('Kaam'); if (!deadline) miss.push('Deadline'); if (!fn) miss.push('Function');
+    if (miss.length) throw new Error('Zaroori: ' + miss.join(', '));
+    if (!person) throw new Error('"' + mpTrim_(f.person) + '" naam Lists me nahi hai.');
+    var col = sh.getRange(MP_FIRST, MPC.task, last - MP_FIRST + 1, 1).getValues(), row = 0;
+    for (var i = 0; i < col.length; i++) if (!mpTrim_(col[i][0])) { row = MP_FIRST + i; break; }
+    if (!row) throw new Error('Task_Master full hai — Admin sheet me nayi rows jode (formula neeche copy karke).');
+    var id = mpTrim_(sh.getRange(row, MPC.id).getValues()[0][0]);
+    if (!id) throw new Error('Row ' + row + ' me Task ID nahi hai — Admin sheet check kare.');
+    var self = mpSame_(person, me.name), mon = (admin && mpTrim_(f.monitor)) || Ls.monitors[fn] || 'Krishan ji';
+    var put = {
+      meetingId: mpTrim_(f.meetingId), source: self ? 'Self' : (mpTrim_(f.meetingId) ? 'Meeting' : 'Assigned (direct)'), by: me.name,
+      person: person, support: mpTrim_(f.support), task: task, objective: mpTrim_(f.objective), deadline: mpDate_(deadline),
+      priority: ['High', 'Medium', 'Low'].indexOf(f.priority) >= 0 ? f.priority : 'Medium', proof: mpTrim_(f.proof),
+      report: mpTrim_(f.report) || 'On Completion', monitor: mon, status: self ? 'Accepted' : 'Assigned', objection: '', proofLink: '',
+      note: '', feedback: '', acceptedOn: self ? mpDate_(today) : '', doneOn: '', updated: now,
+      fn: fn, rock: mpTrim_(f.rock), expected: mpTrim_(f.expected) };
+    Object.keys(put).forEach(function (k) { mpSet_(sh, row, MPC[k], put[k]); });
+    return { taskId: id };
+  }
+
+  if (action === 'task.status' || action === 'task.note') {
+    var ids = sh.getRange(MP_FIRST, 1, last - MP_FIRST + 1, 1).getValues(), r = 0;
+    for (var j = 0; j < ids.length; j++) if (mpTrim_(ids[j][0]) === mpTrim_(data.taskId)) { r = MP_FIRST + j; break; }
+    if (!r || !mpTrim_(sh.getRange(r, MPC.task).getValues()[0][0])) throw new Error('Task ' + mpTrim_(data.taskId) + ' nahi mila (sheet badli ho to Refresh karo).');
+    var cur = mpTask_(sh.getRange(r, 1, 1, MP_NCOL).getValues()[0], today, me), st = cur.status, w = {};
+
+    if (action === 'task.note') {
+      if (!(cur.myRole || admin)) throw new Error('Note sirf kaam ka owner, support ya Admin likh sakta hai.');
+      if (mpTrim_(data.text).length < 2) throw new Error('Note likho.');
+      w.note = mpAppend_(cur.note, mpStamp_(now, me.name) + mpTrim_(data.text));
+    } else {
+      var a = data.action, from = { accept:['Assigned'], start:['Accepted'], done:['Accepted', 'In Progress'], objection:['Assigned', 'Accepted'] }[a];
+      if (cur.myRole !== 'Owner' && !admin) throw new Error('Status sirf kaam ka owner ya Admin badal sakta hai.');
+      if (a === 'drop') {
+        if (!admin) throw new Error('Drop sirf Admin kar sakta hai.');
+        w.status = 'Dropped'; w.note = mpAppend_(cur.note, mpStamp_(now, me.name) + 'Dropped' + (mpTrim_(data.reason) ? ': ' + mpTrim_(data.reason) : ''));
+      } else {
+        if (!from) throw new Error('Galat action: ' + a);
+        if (from.indexOf(st) < 0) throw new Error('Ye kaam abhi "' + st + '" hai — ye nahi ho sakta. Refresh karo.');
+        if (a === 'accept') { w.status = 'Accepted'; if (!cur.acceptedOn) w.acceptedOn = mpDate_(today); }
+        if (a === 'start') w.status = 'In Progress';
+        if (a === 'done') {
+          var pr = mpTrim_(data.proof);
+          if (cur.proof && !pr) throw new Error('Proof zaroori hai (' + cur.proof + ') — link daalo ya photo lagao.');
+          w.status = 'Done'; w.doneOn = mpDate_(today);
+          if (pr) w.proofLink = mpAppend_(cur.proofLink, pr);
+          if (mpTrim_(data.actual)) w.actual = mpTrim_(data.actual);
+        }
+        if (a === 'objection') {
+          var why = mpTrim_(data.reason);
+          if (why.length < 5) throw new Error('Objection ki wajah likho (kam se kam 5 akshar).');
+          w.status = 'Objection'; w.objection = why; w.note = mpAppend_(cur.note, mpStamp_(now, me.name) + 'Objection: ' + why);
+        }
+      }
+    }
+    w.updated = now;
+    Object.keys(w).forEach(function (k) { mpSet_(sh, r, MPC[k], w[k]); });
+    return mpTask_(sh.getRange(r, 1, 1, MP_NCOL).getValues()[0], today, me);
+  }
+  throw new Error('Unknown action: ' + action);
+}
+// ── /MY PLATE ──
+
+// Asli request: sheet kholo, likhne wale kaam lock ke andar (do log ek saath likhein to dono save hon)
+function mpHandle_(email, action, data) {
+  var lock = null;
+  try {
+    var book;
+    try { book = SpreadsheetApp.openById(MP_SHEET_ID); }
+    catch (e) { throw new Error('My Plate sheet nahi khuli — jis Google account se Plot CRM ki script chalti hai, use sheet me Editor banao.'); }
+    MP_TZ = book.getSpreadsheetTimeZone() || '';
+    if (MP_WRITES.indexOf(action) >= 0) { lock = LockService.getScriptLock(); lock.waitLock(20000); }
+    return { ok: true, data: mpCall_(email, action, data, { book: book, now: new Date() }) };
+  } catch (e) {
+    return { ok: false, error: e.message };
+  } finally { if (lock) { SpreadsheetApp.flush(); lock.releaseLock(); } }
 }
