@@ -53,7 +53,9 @@ function book() {
 const c = { console, Date, Math, JSON, String, Number, Array, Object, Error, isNaN };
 vm.createContext(c); vm.runInContext(cut(gs, '// ── MY PLATE ──', '// ── /MY PLATE ──'), c);
 const NOW = D(2026, 12, 18); NOW.setHours(16, 5);
-const call = (b, email, action, data) => plain(c.mpCall_(email, action, data || {}, { book: b.book, now: NOW }));
+const call = (b, email, action, data, out) => plain(c.mpCall_(email, action, data || {}, { book: b.book, now: NOW, out }));
+const sent = (b, email, action, data) => { const out = []; call(b, email, action, data, out); return plain(out); };
+const wrote = b => [...new Set(b.sh.Task_Master.writes.map(w => w[1]))].sort((x, y) => x - y);
 const err = (fn, re) => A.throws(fn, e => re.test(e.message));
 const formulasIntact = b => Object.keys(b.sh.Task_Master.g).forEach(r => { if (+r > 1) [3, 23, 24, 25, 28].forEach(col => A.equal(b.sh.Task_Master.g[r][col], F, 'formula col ' + col + ' row ' + r)); });
 
@@ -150,6 +152,68 @@ test('doPost: plate route after login check; writes take the lock, reads do not 
   const h = cut(gs, 'function mpHandle_(', '\n}\n'); A.match(h, /MP_WRITES/); A.match(h, /waitLock/); A.match(h, /releaseLock/);
 });
 
+// ── Phase 2 ──
+test('objection.resolve: reassign (F, O=Assigned, P rakha, note) + naye owner ko notification; sirf Admin / us Function ka Manager', () => {
+  const b = book(); call(b, 'luv@x.com', 'task.status', { taskId: 'T-0001', action: 'objection', reason: 'Rupesh ji free hain' }); b.sh.Task_Master.writes.length = 0;
+  err(() => call(b, 'bh@x.com', 'objection.resolve', { taskId: 'T-0001', reassignTo: 'Rupesh ji' }), /Function/);
+  err(() => call(b, 'ru@x.com', 'objection.resolve', { taskId: 'T-0001', reassignTo: 'Rupesh ji' }), /Admin/);
+  err(() => call(b, 'boss@x.com', 'objection.resolve', { taskId: 'T-0001' }), /Kisko do ya nayi Deadline/);
+  err(() => call(b, 'boss@x.com', 'objection.resolve', { taskId: 'T-0001', reassignTo: 'Ramu' }), /Lists/);
+  A.equal(b.sh.Task_Master.writes.length, 0);
+  const out = sent(b, 'boss@x.com', 'objection.resolve', { taskId: 'T-0001', reassignTo: 'rupesh ji' });
+  const g = b.sh.Task_Master.g[2];
+  A.equal(g[6], 'Rupesh ji'); A.equal(g[15], 'Assigned'); A.equal(g[16], 'Rupesh ji free hain');
+  A.match(g[18], /\[18-Dec Krishan ji\] Reassigned from Luv ji to Rupesh ji$/);
+  A.deepEqual(wrote(b), [6, 15, 18, 22]); formulasIntact(b);
+  A.deepEqual(out.map(n => n.to), [['Rupesh ji']]); A.match(out[0].title, /T-0001/);
+  err(() => call(b, 'boss@x.com', 'objection.resolve', { taskId: 'T-0001', reassignTo: 'Luv ji' }), /Objection/);
+});
+test('objection.resolve: deadline badhao (J, O=Assigned, note) — Sales Manager apne Function ka', () => {
+  const b = book(); b.sh.Task_Master.g[5][15] = 'Objection';
+  const out = sent(b, 'rg@x.com', 'objection.resolve', { taskId: 'T-0004', newDeadline: '2026-12-25' });
+  const g = b.sh.Task_Master.g[5];
+  A.equal(+g[10], +D(2026, 12, 25)); A.equal(g[15], 'Assigned'); A.match(g[18], /Deadline — → 25-Dec$/);
+  A.deepEqual(wrote(b), [10, 15, 18, 22]); A.deepEqual(out.map(n => n.to), [['TBD']]);
+});
+test('task.edit: sirf Admin; badla hua hi likhta hai + note; naya owner → Assigned + notification', () => {
+  const b = book();
+  err(() => call(b, 'bh@x.com', 'task.edit', { taskId: 'T-0002', fields: { priority: 'Low' } }), /Admin/);
+  err(() => call(b, 'luv@x.com', 'task.edit', { taskId: 'T-0002', fields: { fn: 'Cooking' } }), /Function/);
+  err(() => call(b, 'luv@x.com', 'task.edit', { taskId: 'T-0002', fields: { priority: '' , deadline: '14-Dec-2026' } }), /Kuch badla nahi/);
+  const out = sent(b, 'luv@x.com', 'task.edit', { taskId: 'T-0002', fields: { person: 'Ankush ji', deadline: '2026-12-22', priority: 'Low', task: 'Registry' } });
+  const g = b.sh.Task_Master.g[3];
+  A.equal(g[6], 'Ankush ji'); A.equal(+g[10], +D(2026, 12, 22)); A.equal(g[11], 'Low'); A.equal(g[15], 'Assigned');
+  A.match(g[18], /\[18-Dec Luv ji\] Edit: Person Rupesh ji → Ankush ji; Deadline 14-Dec → 22-Dec; Priority — → Low$/);
+  A.deepEqual(wrote(b), [6, 10, 11, 15, 18, 22]); formulasIntact(b);
+  A.deepEqual(out.map(n => n.to), [['Ankush ji']]);
+  b.sh.Task_Master.writes.length = 0;
+  A.deepEqual(sent(b, 'luv@x.com', 'task.edit', { taskId: 'T-0005', fields: { rock: 'Smart Buyer' } }), []);
+  A.deepEqual(wrote(b), [18, 22, 27]); A.equal(b.sh.Task_Master.g[6][15], 'Done');
+});
+test('notification: naya kaam → owner (apne liye nahi); objection → us Function ke Manager, warna Admin (khud ko nahi)', () => {
+  const b = book();
+  const a = sent(b, 'luv@x.com', 'task.add', { person: 'Rupesh ji', task: 'Brochure', deadline: '2026-12-20', fn: 'Sales' });
+  A.deepEqual(a.map(n => n.to), [['Rupesh ji']]); A.match(a[0].title, /T-0007/); A.match(a[0].body, /Luv ji: Brochure/);
+  A.deepEqual(sent(b, 'luv@x.com', 'task.add', { task: 'Khud ka', deadline: '2026-12-20', fn: 'Sales' }), []);
+  A.deepEqual(sent(b, 'luv@x.com', 'task.status', { taskId: 'T-0001', action: 'objection', reason: 'time nahi hai' }).map(n => n.to), [['Krishan ji']]);
+  A.deepEqual(sent(b, 'boss@x.com', 'task.status', { taskId: 'T-0004', action: 'objection', reason: 'owner tay nahi' }).map(n => n.to), [['Raghavendra ji']]);
+  A.deepEqual(sent(b, 'luv@x.com', 'task.status', { taskId: 'T-0001', action: 'drop' }), []);
+});
+test('roz 10 baje: har aadmi ko "X naye, Y overdue"; monitor ko jo kaam kal se late hua', () => {
+  const b = book(); b.sh.Task_Master.g[4][14] = 'Krishan ji';
+  const out = plain(c.mpDaily_(b.book, NOW)), by = {}; out.forEach(n => { by[n.to[0]] = n.body; });
+  A.deepEqual(Object.keys(by).sort(), ['Bhavesh ji', 'Krishan ji', 'Luv ji', 'Rupesh ji']);
+  A.equal(by['Luv ji'], 'Aaj aapki plate: 1 naye, 0 overdue');
+  A.equal(by['Rupesh ji'], 'Aaj aapki plate: 0 naye, 1 overdue');
+  A.equal(by['Bhavesh ji'], 'Aaj aapki plate: 0 naye, 1 overdue');
+  A.equal(by['Krishan ji'], 'Kal se late (aap monitor): T-0003 Bhavesh ji');
+});
+test('mpHandle_: notification lock chhodne ke baad; naye write actions lock me', () => {
+  const h = cut(gs, 'function mpHandle_(', '\n}\n'); A.ok(h.indexOf('mpSend_') > h.indexOf('releaseLock'));
+  A.match(cut(gs, 'var MP_WRITES', ';'), /objection\.resolve/); A.match(cut(gs, 'var MP_WRITES', ';'), /task\.edit/);
+  A.match(cut(gs, 'function installMyPlateDaily', '\n}\n'), /atHour\(10\)/);
+});
+
 // ── UI helpers ──
 const u = { Date, Math, JSON, String, Number };
 vm.createContext(u); vm.runInContext(cut(html, '// ── MY PLATE ──', '// ── /MY PLATE helpers ──'), u);
@@ -161,7 +225,12 @@ test('UI: tabs + counters + badge', () => {
   A.deepEqual(plain(u.plCounts(ts)), { open: 5, overdue: 1, next7: 3, accept: 1 });
   A.deepEqual(plain(u.plBadge(-4)), ['4 din late', 'red']); A.deepEqual(plain(u.plBadge(0)), ['Aaj', 'amber']);
   A.deepEqual(plain(u.plBadge(2)), ['2 din bache', 'amber']); A.equal(u.plBadge(5), null); A.equal(u.plBadge(null), null);
-  A.equal(u.plSaturday('2026-12-18'), '2026-12-19'); A.equal(u.plSaturday('2026-12-19'), '2026-12-19'); A.equal(u.plSaturday('2026-12-20'), '2026-12-26');
+  A.equal(u.plSaturday('2026-12-18'), '2026-12-19');
+  A.deepEqual(plain(u.plTeam([T('a', 'Assigned', -1, { person: 'A' }), T('b', 'Accepted', 3, { person: 'A' }), T('c', 'Done', 0, { person: 'B' }), T('d', 'Objection', null, { person: 'TBD' })], ['A', 'B', 'TBD'])),
+    [{ name: 'A', open: 2, overdue: 1, tag: 'OK' }, { name: 'B', open: 0, overdue: 0, tag: 'Underload' }]);
+  A.equal(u.plTeam(Array.from({ length: 11 }, (_, i) => T('x' + i, 'Accepted', 1, { person: 'A' })), ['A'])[0].tag, 'Overload');
+  A.equal(u.plSuggest('Rashid ji free hain, unhe do', ['Luv ji', 'Rashid ji'], 'Luv ji'), 'Rashid ji');
+  A.equal(u.plSuggest('mujhe time nahi', ['Luv ji', 'Rashid ji'], 'Luv ji'), ''); A.equal(u.plSaturday('2026-12-19'), '2026-12-19'); A.equal(u.plSaturday('2026-12-20'), '2026-12-26');
 });
 
 let bad = 0;

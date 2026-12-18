@@ -1542,7 +1542,8 @@ var MPC = { id:1, meetingId:2, source:4, by:5, person:6, support:7, task:8, obje
   fn:26, rock:27, expected:29, actual:30 };
 var MP_FIRST = 2, MP_LAST = 501, MP_NCOL = 30;
 var MP_FORMULA = [1, 3, 23, 24, 25, 28];   // A (Task ID) + C, W, X, Y, AB formula — kabhi nahi likhna
-var MP_WRITES = ['task.add', 'task.status', 'task.note'];
+var MP_WRITES = ['task.add', 'task.status', 'task.note', 'objection.resolve', 'task.edit'];
+var MP_OPEN = ['Assigned', 'Accepted', 'In Progress', 'Objection'];
 var MP_TZ = '';   // sheet ka timezone (mpHandle_ bharta hai) — script aur sheet ka timezone alag ho to bhi tareekh na khiske
 var MP_MON = ['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec'];
 
@@ -1572,13 +1573,43 @@ function mpLists_(book) {
   if (rk) rk.getRange(2, 2, 59, 1).getValues().forEach(function (r) { if (mpTrim_(r[0])) out.rocks.push(mpTrim_(r[0])); });
   return out;
 }
-function mpMe_(book, email) {
+function mpUsers_(book) {
   var sh = book.getSheetByName('Users');
   if (!sh) throw new Error('Sheet me "Users" tab nahi hai — Admin banaye.');
-  var u = sh.getRange(2, 1, 199, 5).getValues().filter(function (r) { return mpTrim_(r[0]) && mpSame_(r[0], email); })[0];
-  if (!u || !mpTrim_(u[1])) throw new Error('Aapka naam My Plate ki Users list me nahi hai — Admin se apna naam jodwao.');
-  var role = ({ admin:'Admin', manager:'Manager' })[mpTrim_(u[2]).toLowerCase()] || 'Member';
-  return { name: mpTrim_(u[1]), role: role, accountableTo: mpTrim_(u[3]), myFunctions: role === 'Manager' ? mpSplit_(u[4]) : [] };
+  return sh.getRange(2, 1, 199, 5).getValues().filter(function (r) { return mpTrim_(r[0]) && mpTrim_(r[1]); }).map(function (u) {
+    var role = ({ admin:'Admin', manager:'Manager' })[mpTrim_(u[2]).toLowerCase()] || 'Member';
+    return { email: mpTrim_(u[0]).toLowerCase(), name: mpTrim_(u[1]), role: role, accountableTo: mpTrim_(u[3]), myFunctions: role === 'Manager' ? mpSplit_(u[4]) : [] };
+  });
+}
+function mpMe_(book, email) {
+  var u = mpUsers_(book).filter(function (x) { return mpSame_(x.email, email); })[0];
+  if (!u) throw new Error('Aapka naam My Plate ki Users list me nahi hai — Admin se apna naam jodwao.');
+  return { name: u.name, role: u.role, accountableTo: u.accountableTo, myFunctions: u.myFunctions };
+}
+function mpShort_(iso) { if (!iso) return '—'; var d = iso.split('-'); return d[2] + '-' + MP_MON[d[1] - 1].replace(/^./, function (x) { return x.toUpperCase(); }); }
+function mpPick_(list, v) { return list.filter(function (x) { return mpSame_(x, v); })[0] || ''; }
+// Objection kise dikhe: us Function ke Manager; koi nahi to Admin. Jisne objection kiya use nahi.
+function mpObjTo_(book, fn, notMe) {
+  var us = mpUsers_(book), m = us.filter(function (u) { return u.role === 'Manager' && u.myFunctions.some(function (f) { return mpSame_(f, fn); }); });
+  if (!m.length) m = us.filter(function (u) { return u.role === 'Admin'; });
+  return m.map(function (u) { return u.name; }).filter(function (n) { return !mpSame_(n, notMe); });
+}
+// Roz 10 baje: har aadmi ko apni plate; monitor ko jo kaam kal se late hua
+function mpDaily_(book, now) {
+  var today = mpIso_(now), sh = book.getSheetByName('Task_Master');
+  var ts = mpRows_(sh, MP_LAST).filter(function (r) { return mpTrim_(r[0]) && mpTrim_(r[MPC.task - 1]); })
+    .map(function (r) { return mpTask_(r, today, { name: '' }); }).filter(function (t) { return MP_OPEN.indexOf(t.status) >= 0; });
+  var out = [];
+  mpUsers_(book).forEach(function (u) {
+    var own = ts.filter(function (t) { return mpSame_(t.person, u.name); });
+    var naye = own.filter(function (t) { return t.status === 'Assigned'; }).length, late = own.filter(function (t) { return t.daysLeft != null && t.daysLeft < 0; }).length;
+    var watch = ts.filter(function (t) { return mpSame_(t.monitor, u.name) && t.daysLeft === -1 && !mpSame_(t.person, u.name); });
+    var parts = [];
+    if (naye + late) parts.push('Aaj aapki plate: ' + naye + ' naye, ' + late + ' overdue');
+    if (watch.length) parts.push('Kal se late (aap monitor): ' + watch.map(function (t) { return t.id + ' ' + t.person; }).join(', '));
+    if (parts.length) out.push({ to: [u.name], title: '🍽️ My Plate', body: parts.join(' · ') });
+  });
+  return out;
 }
 function mpTask_(r, today, me) {
   var t = {}; Object.keys(MPC).forEach(function (k) { t[k] = mpTrim_(r[MPC[k] - 1]); });
@@ -1598,7 +1629,7 @@ function mpAppend_(old, line) { old = mpTrim_(old); return old ? old + '\n' + li
 
 // env = { book, now, last? } — test me nakli sheet, asli me SpreadsheetApp.openById
 function mpCall_(email, action, data, env) {
-  var book = env.book, now = env.now, today = mpIso_(now), last = env.last || MP_LAST;
+  var book = env.book, now = env.now, today = mpIso_(now), last = env.last || MP_LAST, out = env.out || [];
   var me = mpMe_(book, email), admin = me.role === 'Admin';
   if (action === 'me') { var L = mpLists_(book); me.people = L.people; me.functions = L.functions; me.monitors = L.monitors; me.rocks = L.rocks; return me; }
   var sh = book.getSheetByName('Task_Master');
@@ -1618,7 +1649,7 @@ function mpCall_(email, action, data, env) {
   }
 
   if (action === 'task.add') {
-    var Ls = mpLists_(book), pick = function (list, v) { return list.filter(function (x) { return mpSame_(x, v); })[0] || ''; };
+    var Ls = mpLists_(book), pick = mpPick_;
     var f = data, miss = [];
     var task = mpTrim_(f.task), deadline = mpIso_(f.deadline), fn = pick(Ls.functions, f.fn), person = pick(Ls.people, mpTrim_(f.person) || me.name);
     if (!task) miss.push('Kaam'); if (!deadline) miss.push('Deadline'); if (!fn) miss.push('Function');
@@ -1638,16 +1669,49 @@ function mpCall_(email, action, data, env) {
       note: '', feedback: '', acceptedOn: self ? mpDate_(today) : '', doneOn: '', updated: now,
       fn: fn, rock: mpTrim_(f.rock), expected: mpTrim_(f.expected) };
     Object.keys(put).forEach(function (k) { mpSet_(sh, row, MPC[k], put[k]); });
+    if (!self) out.push({ to: [person], title: '🍽️ Naya kaam ' + id, body: me.name + ': ' + task.slice(0, 120) });
     return { taskId: id };
   }
 
-  if (action === 'task.status' || action === 'task.note') {
+  if (['task.status', 'task.note', 'objection.resolve', 'task.edit'].indexOf(action) >= 0) {
     var ids = sh.getRange(MP_FIRST, 1, last - MP_FIRST + 1, 1).getValues(), r = 0;
     for (var j = 0; j < ids.length; j++) if (mpTrim_(ids[j][0]) === mpTrim_(data.taskId)) { r = MP_FIRST + j; break; }
     if (!r || !mpTrim_(sh.getRange(r, MPC.task).getValues()[0][0])) throw new Error('Task ' + mpTrim_(data.taskId) + ' nahi mila (sheet badli ho to Refresh karo).');
     var cur = mpTask_(sh.getRange(r, 1, 1, MP_NCOL).getValues()[0], today, me), st = cur.status, w = {};
 
-    if (action === 'task.note') {
+    var stamp = mpStamp_(now, me.name);
+    if (action === 'objection.resolve') {
+      if (!admin && !(me.role === 'Manager' && me.myFunctions.some(function (f) { return mpSame_(f, cur.fn); })))
+        throw new Error(me.role === 'Manager' ? 'Ye kaam aapke Function ka nahi hai.' : 'Objection sirf Admin / Manager sambhal sakte hain.');
+      var to = mpTrim_(data.reassignTo), nd = mpIso_(data.newDeadline), P = mpLists_(book).people;
+      if (!to && !nd) throw new Error('Kisko do ya nayi Deadline — ek chuno.');
+      var np = to ? mpPick_(P, to) : '';
+      if (to && !np) throw new Error('"' + to + '" naam Lists me nahi hai.');
+      if (st !== 'Objection') throw new Error('Ye kaam ab Objection me nahi hai ("' + st + '"). Refresh karo.');
+      var lines = [];
+      if (np && !mpSame_(np, cur.person)) { w.person = np; lines.push('Reassigned from ' + cur.person + ' to ' + np); }
+      if (nd) { w.deadline = mpDate_(nd); lines.push('Deadline ' + mpShort_(cur.deadline) + ' → ' + mpShort_(nd)); }
+      if (!lines.length) lines.push('Objection nahi mana — kaam ' + cur.person + ' ke paas hi');
+      w.status = 'Assigned'; w.note = mpAppend_(cur.note, stamp + lines.join('; '));
+      out.push({ to: [w.person || cur.person], title: '🍽️ Kaam ' + cur.id + (w.person ? ' aapko diya gaya' : ': nayi deadline ' + mpShort_(nd)), body: cur.task.slice(0, 120) });
+    } else if (action === 'task.edit') {
+      if (!admin) throw new Error('Kaam badalna sirf Admin kar sakta hai.');
+      var fx = data.fields || {}, Lz = mpLists_(book), ch = [], lab = { person:'Person', deadline:'Deadline', priority:'Priority', fn:'Function', rock:'Rock', monitor:'Monitor', task:'Kaam', objective:'Objective' };
+      Object.keys(lab).forEach(function (k) {
+        var v = mpTrim_(fx[k]); if (!v) return;
+        if (k === 'person') { v = mpPick_(Lz.people, v); if (!v) throw new Error('"' + mpTrim_(fx[k]) + '" naam Lists me nahi hai.'); }
+        if (k === 'fn') { v = mpPick_(Lz.functions, v); if (!v) throw new Error('Ye Function Lists me nahi hai.'); }
+        if (k === 'priority' && ['High', 'Medium', 'Low'].indexOf(v) < 0) throw new Error('Priority High / Medium / Low.');
+        if (k === 'deadline') { v = mpIso_(v); if (!v) throw new Error('Deadline sahi nahi.'); }
+        if (k === 'deadline' ? v === cur.deadline : mpTrim_(v) === cur[k]) return;
+        w[k] = k === 'deadline' ? mpDate_(v) : v;
+        ch.push(k === 'task' || k === 'objective' ? lab[k] + ' badla' : lab[k] + ' ' + (k === 'deadline' ? mpShort_(cur.deadline) + ' → ' + mpShort_(v) : (cur[k] || '—') + ' → ' + v));
+      });
+      if (!ch.length) throw new Error('Kuch badla nahi.');
+      if (w.person && ['Accepted', 'In Progress', 'Objection'].indexOf(st) >= 0) w.status = 'Assigned';
+      w.note = mpAppend_(cur.note, stamp + 'Edit: ' + ch.join('; '));
+      if (w.person && st !== 'Done' && st !== 'Dropped') out.push({ to: [w.person], title: '🍽️ Kaam ' + cur.id + ' aapko diya gaya', body: (w.task || cur.task).slice(0, 120) });
+    } else if (action === 'task.note') {
       if (!(cur.myRole || admin)) throw new Error('Note sirf kaam ka owner, support ya Admin likh sakta hai.');
       if (mpTrim_(data.text).length < 2) throw new Error('Note likho.');
       w.note = mpAppend_(cur.note, mpStamp_(now, me.name) + mpTrim_(data.text));
@@ -1673,6 +1737,8 @@ function mpCall_(email, action, data, env) {
           var why = mpTrim_(data.reason);
           if (why.length < 5) throw new Error('Objection ki wajah likho (kam se kam 5 akshar).');
           w.status = 'Objection'; w.objection = why; w.note = mpAppend_(cur.note, mpStamp_(now, me.name) + 'Objection: ' + why);
+          var oto = mpObjTo_(book, cur.fn, me.name);
+          if (oto.length) out.push({ to: oto, title: '✋ Objection ' + cur.id + ' — ' + me.name, body: why.slice(0, 140) });
         }
       }
     }
@@ -1686,15 +1752,46 @@ function mpCall_(email, action, data, env) {
 
 // Asli request: sheet kholo, likhne wale kaam lock ke andar (do log ek saath likhein to dono save hon)
 function mpHandle_(email, action, data) {
-  var lock = null;
+  var lock = null, out = [], book = null;
   try {
-    var book;
     try { book = SpreadsheetApp.openById(MP_SHEET_ID); }
     catch (e) { throw new Error('My Plate sheet nahi khuli — jis Google account se Plot CRM ki script chalti hai, use sheet me Editor banao.'); }
     MP_TZ = book.getSpreadsheetTimeZone() || '';
-    if (MP_WRITES.indexOf(action) >= 0) { lock = LockService.getScriptLock(); lock.waitLock(20000); }
-    return { ok: true, data: mpCall_(email, action, data, { book: book, now: new Date() }) };
+    if (MP_WRITES.indexOf(action) >= 0) { lock = LockService.getScriptLock(); lock.waitLock(20000); mpEnsureDaily_(); }
+    var res = mpCall_(email, action, data, { book: book, now: new Date(), out: out });
+    if (lock) { SpreadsheetApp.flush(); lock.releaseLock(); lock = null; }
+    mpSend_(book, out);   // lock ke bahar — notification dheema ho to bhi doosre na rukein
+    return { ok: true, data: res };
   } catch (e) {
     return { ok: false, error: e.message };
   } finally { if (lock) { SpreadsheetApp.flush(); lock.releaseLock(); } }
+}
+
+// Naam → Users tab ka email → us email ke phone (Plot CRM tokens). Fail ho to kaam nahi rukta.
+function mpSend_(book, out) {
+  if (!out || !out.length) return;
+  try {
+    var em = {}; mpUsers_(book).forEach(function (u) { em[u.name.toLowerCase()] = u.email; });
+    var at = _fcmAccessToken();
+    out.forEach(function (n) { n.to.forEach(function (name) {
+      var e = em[mpTrim_(name).toLowerCase()]; if (!e) return;
+      _tokensForEmail(at, e).forEach(function (tk) { _sendFcm(at, tk, n.title, n.body, { type: 'plate' }); });
+    }); });
+  } catch (e) { Logger.log('My Plate notification: ' + e.message); }
+}
+// Trigger: roz ~10 baje
+function mpDaily() {
+  var book = SpreadsheetApp.openById(MP_SHEET_ID); MP_TZ = book.getSpreadsheetTimeZone() || '';
+  mpSend_(book, mpDaily_(book, new Date()));
+}
+function installMyPlateDaily() {
+  ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'mpDaily') ScriptApp.deleteTrigger(t); });
+  ScriptApp.newTrigger('mpDaily').timeBased().everyDays(1).atHour(10).nearMinute(0).create();
+  PropertiesService.getScriptProperties().setProperty('MP_DAILY', '1');
+  Logger.log('✅ My Plate: roz ~10 baje notification chalu.');
+}
+// Pehli baar koi likhe tab apne aap trigger lag jaye (editor me kuch chalana na pade)
+function mpEnsureDaily_() {
+  try { if (!PropertiesService.getScriptProperties().getProperty('MP_DAILY')) installMyPlateDaily(); }
+  catch (e) { Logger.log('My Plate trigger: ' + e.message); }
 }

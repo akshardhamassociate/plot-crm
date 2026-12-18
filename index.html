@@ -4747,7 +4747,7 @@ function _pnActionSetup(){
   try{
     const P=pnPlugin()||(window.Capacitor&&Capacitor.registerPlugin?Capacitor.registerPlugin('PushNotifications'):null); if(!P||!P.addListener) return;
     window._pnAct=true;
-    P.addListener('pushNotificationActionPerformed', a=>{ const d=(a&&a.notification&&a.notification.data)||{}; if(d.leadId) _openLeadDeep(String(d.leadId)); });
+    P.addListener('pushNotificationActionPerformed', a=>{ const d=(a&&a.notification&&a.notification.data)||{}; if(d.leadId) _openLeadDeep(String(d.leadId)); else if(d.type==='plate') openPlate(); });
   }catch(_){}
 }
 window.addEventListener('hashchange',()=>{ const id=_leadFromHash(); if(id&&user) _openLeadDeep(id); });
@@ -4854,6 +4854,13 @@ function plTabs(ts,d){ const wk=plPlus(d,-7);
 function plCounts(ts){ const o=ts.filter(t=>PL_OPEN.includes(t.status)), has=t=>t.daysLeft!=null;
   return { open:o.length, overdue:o.filter(t=>has(t)&&t.daysLeft<0).length, next7:o.filter(t=>has(t)&&t.daysLeft>=0&&t.daysLeft<=7).length,
            accept:o.filter(t=>t.status==='Assigned'&&t.myRole!=='Support').length }; }
+// Kiske paas kitna kaam: open > 10 = Overload, 0 = Underload (TBD alag "Owner tay karo" me)
+function plTeam(ts,people){ return people.filter(p=>p!=='TBD').map(name=>{ const o=ts.filter(t=>t.person===name&&PL_OPEN.includes(t.status));
+  return { name, open:o.length, overdue:o.filter(t=>t.daysLeft!=null&&t.daysLeft<0).length, tag:o.length>10?'Overload':o.length?'OK':'Underload' }; })
+  .sort((a,b)=>b.open-a.open||a.name.localeCompare(b.name)); }
+// Objection ki wajah me kisi ka naam ho ("Rashid ji free hain") to wahi suggest
+function plSuggest(reason,people,owner){ const r=(reason||'').toLowerCase();
+  return people.find(p=>p!==owner&&p!=='TBD'&&r.includes(p.toLowerCase().replace(/\s+ji$/,'')))||''; }
 // ── /MY PLATE helpers ──
 let pl = { me:null, tasks:[], loaded:false, err:'', scope:'mine', tab:'naye', fPerson:'', fFn:'', busy:false, today:today() };
 async function plApi(action,data){
@@ -4871,18 +4878,18 @@ async function plLoad(){
 }
 const plFind = id => pl.tasks.find(t=>t.id===id);
 function plMerge(t){ const i=pl.tasks.findIndex(x=>x.id===t.id); if(i>=0) pl.tasks[i]=t; }
-function plScope(s){ pl.scope=s; pl.fPerson=''; pl.fFn=''; pl.loaded=false; render(); plLoad(); }
+function plScope(s){ pl.scope=s; pl.fPerson=''; pl.fFn=''; pl.tab=s==='mine'?'naye':'team'; pl.loaded=false; render(); plLoad(); }
 function plateHTML(){
   const m=pl.me;
   if(!pl.loaded||!m) return `<div class="main-inner"><div class="page-title">🍽️ My Plate</div>
     ${pl.err?`<div class="card" style="padding:14px;color:#b91c1c;margin-top:12px">${esc(pl.err)}</div><button class="btn sm" style="margin-top:10px" onclick="plLoad()">Dobara try karo</button>`:'<div class="tiny" style="margin-top:12px">Load ho raha…</div>'}</div>`;
   const lead=m.role==='Admin'||m.role==='Manager', all=pl.scope!=='mine';
   let ts=pl.tasks; if(all){ if(pl.fPerson) ts=ts.filter(t=>t.person===pl.fPerson); if(pl.fFn) ts=ts.filter(t=>t.fn===pl.fFn); }
-  const n=plCounts(ts), tb=plTabs(ts,pl.today), list=tb[pl.tab]||[];
+  const n=plCounts(ts), tb=plTabs(ts,pl.today); if(!all&&pl.tab==='team') pl.tab='naye'; const list=tb[pl.tab]||[];
   const box=(v,l,k)=>{ const s=k==='red'?'background:#fdecec;color:#C62828':k==='org'?'background:#fdf1e7;color:#C55A11':'background:rgba(255,255,255,.12);color:#fff';
     return `<div style="${s};border-radius:12px;padding:8px 4px;text-align:center"><div style="font-size:1.25rem;font-weight:800">${v}</div><div style="font-size:.68rem;opacity:.9">${l}</div></div>`; };
   const fns=m.role==='Admin'?m.functions:m.myFunctions, persons=[...new Set(pl.tasks.map(t=>t.person).filter(Boolean))].sort();
-  const tab=(k,l)=>`<button onclick="pl.tab='${k}';render()" style="flex:1;border:0;background:none;padding:11px 0;font:inherit;font-weight:700;cursor:pointer;color:${pl.tab===k?'#1F3864':'var(--muted)'};border-bottom:3px solid ${pl.tab===k?'#C55A11':'transparent'}">${l} (${tb[k].length})</button>`;
+  const tab=(k,l)=>`<button onclick="pl.tab='${k}';render()" style="flex:1;border:0;background:none;padding:11px 0;font:inherit;font-size:.84rem;white-space:nowrap;font-weight:700;cursor:pointer;color:${pl.tab===k?'#1F3864':'var(--muted)'};border-bottom:3px solid ${pl.tab===k?'#C55A11':'transparent'}">${l}${k==='team'?'':' ('+tb[k].length+')'}</button>`;
   return `<div class="main-inner">
     <div style="background:#1F3864;color:#fff;border-radius:18px;padding:16px">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:10px">
@@ -4899,8 +4906,8 @@ function plateHTML(){
       <button class="btn ghost sm" onclick="plLoad()">↻ Refresh</button></div>
     ${all?`<div class="grid2" style="margin-top:8px"><select onchange="pl.fPerson=this.value;render()"><option value="">Sab log</option>${persons.map(p=>`<option ${p===pl.fPerson?'selected':''}>${esc(p)}</option>`).join('')}</select>
       ${fns.length>1?`<select onchange="pl.fFn=this.value;render()"><option value="">Saare Function</option>${fns.map(f=>`<option ${f===pl.fFn?'selected':''}>${esc(f)}</option>`).join('')}</select>`:'<span></span>'}</div>`:''}
-    <div style="display:flex;border-bottom:1px solid var(--line);margin:10px 0 12px">${tab('naye','Naye')}${tab('chal','Chal rahe')}${tab('done','Ho gaye')}</div>
-    ${list.length?list.map(plCard).join(''):`<div class="empty">${pl.tab==='naye'?'Koi naya kaam nahi 👍':pl.tab==='chal'?'Abhi kuch chal nahi raha':'Pichhle 7 din me kuch band nahi hua'}</div>`}
+    <div style="display:flex;border-bottom:1px solid var(--line);margin:10px 0 12px">${all?tab('team','Team'):''}${tab('naye','Naye')}${tab('chal','Chal rahe')}${tab('done','Ho gaye')}</div>
+    ${pl.tab==='team'?plTeamHTML(ts):list.length?list.map(plCard).join(''):`<div class="empty">${pl.tab==='naye'?'Koi naya kaam nahi 👍':pl.tab==='chal'?'Abhi kuch chal nahi raha':'Pichhle 7 din me kuch band nahi hua'}</div>`}
     <div style="height:80px"></div>
     <button onclick="plAddOpen()" title="Naya kaam" style="position:fixed;right:18px;bottom:86px;width:58px;height:58px;border-radius:50%;border:0;background:#C55A11;color:#fff;font-size:30px;box-shadow:0 8px 20px -6px rgba(197,90,17,.6);cursor:pointer;z-index:40">+</button>
   </div>`;
@@ -4912,12 +4919,14 @@ function plCard(t){
   const G='background:#2E7D32;color:#fff;border:0', R='background:#fff;color:#C62828;border:1.5px solid #C62828';
   const btn=(l,st,on)=>`<button class="btn" style="flex:1;min-height:44px;${st}" onclick="${on}">${l}</button>`, q=`'${esc(t.id)}'`;
   let act='';
-  if(t.status==='Assigned') act=mine?`<div class="row" style="gap:9px;margin-top:10px">${btn('Accept',G,`plStatus(${q},'accept')`)}${btn('Objection',R,`plObjOpen(${q})`)}</div>`:'<div class="tiny" style="margin-top:8px">Accept baaki</div>';
+  if(t.status==='Assigned'&&t.person==='TBD') act=m.role==='Admin'?`<div class="tiny" style="margin-top:8px">Owner chuno → ✏️ Edit</div>`:'';
+  else if(t.status==='Assigned') act=mine?`<div class="row" style="gap:9px;margin-top:10px">${btn('Accept',G,`plStatus(${q},'accept')`)}${btn('Objection',R,`plObjOpen(${q})`)}</div>`:'<div class="tiny" style="margin-top:8px">Accept baaki</div>';
   else if(t.status==='Accepted'||t.status==='In Progress') act=`<div class="tiny" style="margin-top:8px">${t.status==='In Progress'?'▶ Chal raha':'✓ Accepted'} · Monitor: ${esc(t.monitor||'—')}</div>
     ${mine?`<div class="row" style="gap:9px;margin-top:8px">${t.status==='Accepted'?btn('Shuru kiya','background:#fff;color:#1F3864;border:1.5px solid #1F3864',`plStatus(${q},'start')`):''}${btn('Done',G,`plDoneOpen(${q})`)}</div>`:''}`;
-  else if(t.status==='Objection') act=`<div class="tiny" style="margin-top:8px;color:#C62828">Objection bheja · Manager / Admin decide karenge${t.objection?'<br>Wajah: '+esc(t.objection):''}</div>`;
+  else if(t.status==='Objection') act=`<div class="tiny" style="margin-top:8px;color:#C62828">${all?'✋ Objection':'Objection bheja · Manager / Admin decide karenge'}${t.objection?'<br>Wajah: '+esc(t.objection):''}</div>${plCanResolve(t)?plResolveBtns(t):''}`;
   else if(t.status==='Done') act=`<div class="tiny" style="margin-top:8px;color:#2E7D32">✅ Ho gaya${t.doneOn?' · '+fmtDate(t.doneOn):''}${t.proofLink?' · Proof: '+t.proofLink.split('\n').map(x=>/^https?:/.test(x)?`<a href="${esc(x)}" target="_blank" rel="noopener">link</a>`:esc(x)).join(', '):''}${t.actual?'<br>Result: '+esc(t.actual):''}</div>`;
-  const note=(t.myRole||m.role==='Admin')&&t.status!=='Dropped'?`<a href="#" onclick="plNoteOpen(${q});return false" style="font-size:.76rem;font-weight:700">📝 Note</a>`:'';
+  const note=((t.myRole||m.role==='Admin')&&t.status!=='Dropped'?`<a href="#" onclick="plNoteOpen(${q});return false" style="font-size:.76rem;font-weight:700">📝 Note</a>`:'')
+    +(m.role==='Admin'?` <a href="#" onclick="plEditOpen(${q});return false" style="font-size:.76rem;font-weight:700;margin-left:8px">✏️ Edit</a>`:'');
   return `<div class="card" style="padding:14px;margin-bottom:10px">
     <div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><span class="tiny"><b>${esc(t.id)}</b> · ${esc(all?(t.person||'—')+(t.myRole?' ('+t.myRole+')':''):t.myRole)}</span>
       ${b?`<span style="font-size:.72rem;font-weight:800;border-radius:999px;padding:3px 9px;${b[1]==='red'?'background:#fdecec;color:#C62828':'background:#fef3c7;color:#92400e'}">${b[0]}</span>`:''}</div>
@@ -4926,10 +4935,67 @@ function plCard(t){
       <span class="tiny">${t.deadline?'Deadline '+fmtDate(t.deadline):'Deadline nahi'}</span><span style="margin-left:auto">${note}</span></div>
     ${act}</div>`;
 }
+// ── Team (Admin / Manager) ──
+const plCanResolve = t => pl.me.role==='Admin' || (pl.me.role==='Manager' && pl.me.myFunctions.includes(t.fn));
+function plResolveBtns(t){ const q=`'${esc(t.id)}'`, sug=plSuggest(t.objection,pl.me.people,t.person);
+  const b=(l,on,st)=>`<button class="btn sm" style="flex:1;min-height:40px;${st||''}" onclick="${on}">${l}</button>`;
+  return `<div class="row" style="gap:8px;margin-top:9px;flex-wrap:wrap">${sug?b(esc(sug)+' ko do',`plResolve(${q},{reassignTo:'${esc(sug)}'})`,'background:#2E7D32'):''}
+    ${b('Kisi aur ko do',`plResolveOpen(${q})`,'background:#fff;color:#1F3864;border:1.5px solid #1F3864')}${b('Deadline +3 din',`plResolve(${q},{newDeadline:plPlus(plDlBase(${q}),3)})`,'background:#C55A11')}</div>`; }
+const plDlBase = id => { const t=plFind(id); return t&&t.deadline>pl.today?t.deadline:pl.today; };
+function plTeamHTML(ts){
+  const m=pl.me, obj=ts.filter(t=>t.status==='Objection'), tbd=ts.filter(t=>t.person==='TBD'&&PL_OPEN.includes(t.status));
+  const people=m.role==='Admin'?m.people:[...new Set(ts.map(t=>t.person))], rows=plTeam(ts,people), max=Math.max(1,...rows.map(r=>r.open));
+  const tagc={Overload:'background:#fdecec;color:#C62828',Underload:'background:#fef3c7;color:#92400e',OK:'background:#e8f5e9;color:#2E7D32'};
+  const h=(x,n)=>`<div style="font-weight:800;color:#1F3864;margin:14px 0 8px">${x}${n!=null?` <span class="tiny">(${n})</span>`:''}</div>`;
+  return h('✋ Objection queue',obj.length)+(obj.length?obj.map(plCard).join(''):'<div class="tiny">Koi objection nahi 👍</div>')
+    +(tbd.length?h('❓ Owner tay karo',tbd.length)+tbd.map(plCard).join(''):'')
+    +h('👥 Kiske paas kitna kaam')+`<div class="card" style="padding:6px 12px">${rows.map(r=>`<div onclick="pl.fPerson='${esc(r.name)}';pl.tab='chal';render()" style="cursor:pointer;padding:9px 0;border-bottom:1px solid var(--line)">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><b style="font-size:.88rem">${esc(r.name)}</b>
+        <span style="font-size:.74rem">${r.open} open${r.overdue?` · <b style="color:#C62828">${r.overdue} late</b>`:''} <span style="border-radius:999px;padding:2px 8px;font-weight:800;${tagc[r.tag]}">${r.tag}</span></span></div>
+      <div style="height:6px;background:#eef2f7;border-radius:4px;margin-top:6px"><div style="height:6px;width:${Math.round(r.open/max*100)}%;background:${r.tag==='Overload'?'#C62828':'#1F3864'};border-radius:4px"></div></div></div>`).join('')}</div>
+    <div class="tiny" style="margin-top:6px">Naam dabao → us aadmi ke kaam.${m.role==='Admin'?'':' (Manager: dekh sakte ho, badal sirf Admin)'}</div>`;
+}
+async function plResolve(id,d){
+  if(pl.busy) return false; pl.busy=true;
+  try{ plMerge(await plApi('objection.resolve',Object.assign({taskId:id},d))); toast(d.reassignTo?d.reassignTo+' ko de diya ✓':'Deadline badh gayi ✓'); }
+  catch(e){ alert(e.message); pl.busy=false; return false; }
+  pl.busy=false; render(); return true;
+}
+function plResolveOpen(id){ const t=plFind(id); if(!t) return;
+  modal(`<h2>✋ Objection sambhalo</h2><div class="msub">${esc(t.id)} · ${esc(t.person)} · ${esc(t.task)}</div>
+    <div class="tiny" style="margin-bottom:10px;color:#C62828">Wajah: ${esc(t.objection||'—')}</div>
+    <div class="field"><label>Kisko do</label><select id="pr_to"><option value="">${esc(t.person)} ke paas hi rahe</option>${pl.me.people.filter(p=>p!==t.person).map(p=>`<option>${esc(p)}</option>`).join('')}</select></div>
+    <div class="field"><label>Nayi deadline (optional)</label><input id="pr_dl" type="date" min="${pl.today}"></div>
+    <div class="tiny" style="margin-bottom:10px">Kaam wapas "Assigned" ho jaayega — owner ko phir Accept karna hoga.</div>
+    <div class="row" style="gap:11px"><button class="btn ghost grow" onclick="plClose()">Cancel</button><button class="btn grow" onclick="plResolveSave('${esc(id)}')">Save</button></div>`);
+}
+async function plResolveSave(id){ const d={reassignTo:val('pr_to'),newDeadline:val('pr_dl')};
+  if(!d.reassignTo&&!d.newDeadline&&!confirm('Na naam badla na deadline — objection nahi maanna?')) return;
+  if(!d.reassignTo&&!d.newDeadline) d.reassignTo=plFind(id).person;
+  if(await plResolve(id,d)) plClose(); }
+function plEditOpen(id){ const t=plFind(id), m=pl.me; if(!t) return;
+  const sel=(id2,list,cur)=>`<select id="${id2}">${list.map(x=>`<option ${x===cur?'selected':''}>${esc(x)}</option>`).join('')}</select>`;
+  modal(`<h2>✏️ Kaam badlo</h2><div class="msub">${esc(t.id)} · ${esc(t.status)}</div>
+    <div class="field"><label>Kaam</label><textarea id="pe_task" rows="2">${esc(t.task)}</textarea></div>
+    <div class="grid2"><div class="field"><label>Kiska</label>${sel('pe_person',m.people,t.person)}</div><div class="field"><label>Deadline</label><input id="pe_dl" type="date" value="${esc(t.deadline)}"></div></div>
+    <div class="grid2"><div class="field"><label>Priority</label>${sel('pe_pri',['High','Medium','Low'],t.priority||'Medium')}</div><div class="field"><label>Function</label>${sel('pe_fn',m.functions,t.fn)}</div></div>
+    <div class="grid2"><div class="field"><label>Rock</label><select id="pe_rock"><option value="">${t.rock?esc(t.rock):'—'}</option>${m.rocks.filter(r=>r!==t.rock).map(r=>`<option>${esc(r)}</option>`).join('')}</select></div>
+      <div class="field"><label>Monitored By</label>${sel('pe_mon',m.people.concat(m.people.includes(t.monitor)||!t.monitor?[]:[t.monitor]),t.monitor)}</div></div>
+    <div class="field"><label>Objective</label><input id="pe_obj" value="${esc(t.objective||'')}"></div>
+    <div class="tiny" style="margin-bottom:10px">Naya owner chuna to kaam "Assigned" ho jaayega aur use notification jaayega.</div>
+    <div class="row" style="gap:11px"><button class="btn ghost grow" style="color:#C62828" onclick="plDrop('${esc(id)}')">Drop</button><button class="btn grow" onclick="plEditSave('${esc(id)}',this)">Save</button></div>`);
+}
+async function plEditSave(id,btn){
+  const fields={task:val('pe_task'),person:val('pe_person'),deadline:val('pe_dl'),priority:val('pe_pri'),fn:val('pe_fn'),rock:val('pe_rock'),monitor:val('pe_mon'),objective:val('pe_obj')};
+  btn.disabled=true;
+  try{ plMerge(await plApi('task.edit',{taskId:id,fields})); plClose(); toast('Badal diya ✓'); render(); }
+  catch(e){ alert(e.message); btn.disabled=false; }
+}
+async function plDrop(id){ const r=prompt('Drop kyun? (khaali chhod sakte ho)'); if(r===null) return; if(await plStatus(id,'drop',{reason:r})) plClose(); }
 async function plStatus(id,action,extra){
   if(pl.busy) return false; pl.busy=true;
   try{ plMerge(await plApi('task.status',Object.assign({taskId:id,action},extra||{})));
-       toast({accept:'Accept ho gaya ✓',start:'Shuru ✓',done:'Done ✓',objection:'Objection bhej diya'}[action]||'Save ✓'); }
+       toast({accept:'Accept ho gaya ✓',start:'Shuru ✓',done:'Done ✓',objection:'Objection bhej diya',drop:'Drop ho gaya'}[action]||'Save ✓'); }
   catch(e){ alert(e.message); pl.busy=false; return false; }
   pl.busy=false; render(); return true;
 }
