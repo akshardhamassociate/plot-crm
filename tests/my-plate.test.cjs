@@ -251,6 +251,46 @@ test('weekly.save: Admin hi; Weekly_Notes me hafta+naam (dobara = wahi row); is 
   A.deepEqual([P.note, P.focus, P.ea, P.track, P.auto], ['NOC aa gayi', 'Patwari se milo', '1 me se 0', 'On Track', false]);
 });
 
+// ── Phase 4: AI ──
+const ai = (b, email, action, data, reply, heard) => { const seen = {}; const env = { book: b.book, now: NOW,
+  llm: msgs => { seen.msgs = msgs; return typeof reply === 'function' ? reply(msgs) : reply; }, stt: url => { seen.url = url; return heard || ''; } };
+  return { r: plain(c.mpCall_(email, action, data || {}, env)), seen }; };
+test('task.draft: bola/likha → saaf kaam + Objective/Expected/Deadline/Priority/Function; galat value hatao; kuch likha nahi jaata', () => {
+  const b = book();
+  const { r, seen } = ai(b, 'ru@x.com', 'task.draft', { text: 'kal tak tejas vihar ka brochure print karwana hai urgent' },
+    'Sure!\n```json\n{"task":"Tejas Vihar brochure print karwana","objective":"Site visit me dena","expected":"500 brochure ready","deadline":"2026-12-19","priority":"High","fn":"sales"}\n```');
+  A.deepEqual(r, { transcript: 'kal tak tejas vihar ka brochure print karwana hai urgent', task: 'Tejas Vihar brochure print karwana', objective: 'Site visit me dena', expected: '500 brochure ready', deadline: '2026-12-19', priority: 'High', fn: 'Sales' });
+  const all = JSON.stringify(seen.msgs);
+  A.match(all, /2026-12-18/); A.match(all, /Legal \/ Land/); A.doesNotMatch(all, /Rupesh|Krishan|Akshardham/);
+  A.deepEqual(Object.values(b.sh).map(x => x.writes.length), [0, 0, 0, 0, 0]);
+  const x = ai(b, 'ru@x.com', 'task.draft', { text: 'kuch karna hai' }, '{"task":"Kuch","deadline":"2026-12-01","priority":"Urgent","fn":"Cooking"}').r;
+  A.deepEqual([x.deadline, x.priority, x.fn], ['', 'Medium', '']);
+  const v = ai(b, 'ru@x.com', 'task.draft', { audio: 'https://res.cloudinary.com/x/a.webm' }, '{"task":"Patwari se milna"}', 'patwari se milna hai').r;
+  A.equal(v.transcript, 'patwari se milna hai'); A.equal(v.task, 'Patwari se milna');
+  err(() => ai(b, 'ru@x.com', 'task.draft', {}, '{}'), /Bolo ya likho/);
+  err(() => ai(b, 'ru@x.com', 'task.draft', { audio: 'https://res.cloudinary.com/x/b.webm' }, '{}', '  '), /sunai nahi/);
+  err(() => ai(b, 'ru@x.com', 'task.draft', { audio: 'https://evil.example/a.webm' }, '{}', 'x'), /awaaz/);
+  err(() => ai(b, 'ru@x.com', 'task.draft', { text: 'abc def' }, 'no json here'), /AI se samajh nahi/);
+});
+test('ai.audit: Admin/Manager; AI ko naam ki jagah P1, P2 (kaam ke text me bhi); jawab me asli naam wapas; galat Task ID hatao', () => {
+  const b = book(); b.sh.Task_Master.g[3][8] = 'Registry — Bhavesh ji se papers lo';
+  err(() => ai(b, 'ru@x.com', 'ai.audit', {}, '{}'), /Admin \/ Manager/);
+  // code Lists ke kram me: Krishan P1, Luv P2, Bhavesh P3, Rupesh P4, Raghavendra P5, Sunil Pankaj P6, Ankush P7 (TBD waise hi), phir baaki (Sunil ji P8)
+  const { r, seen } = ai(b, 'boss@x.com', 'ai.audit', {}, JSON.stringify({ summary: 'P4 pe late kaam', suggestions: [
+      { type: 'move', taskId: 'T-0002', to: 'P99', why: 'x' }, { type: 'move', taskId: 'T-9999', to: 'P1', why: 'x' }, { type: 'overload', person: 'P1', why: 'bahut kaam' }] }));
+  const all = JSON.stringify(seen.msgs);
+  A.doesNotMatch(all, /Rupesh|Bhavesh|Luv ji|Krishan|Raghavendra|Akshardham/); A.match(all, /T-0002/); A.match(all, /P3 se papers lo/); A.match(all, /P4/);
+  A.deepEqual(r.suggestions.map(x => x.type), ['overload']); A.ok(r.people.length >= 4);
+  A.equal(r.summary, 'Rupesh ji pe late kaam'); A.equal(r.suggestions[0].person, 'Krishan ji');
+  const g = ai(b, 'boss@x.com', 'ai.audit', {}, '{"summary":"P4 ke kaam P2 ko do","suggestions":[{"type":"move","taskId":"T-0002","from":"P4","to":"P2","why":"P2 free hai"}]}');
+  A.equal(g.r.summary, 'Rupesh ji ke kaam Luv ji ko do');
+  A.deepEqual(g.r.suggestions, [{ type: 'move', taskId: 'T-0002', task: 'Registry — Bhavesh ji se papers lo', from: 'Rupesh ji', to: 'Luv ji', person: '', why: 'Luv ji free hai' }]);
+});
+test('AI calls lock nahi lete (likhte nahi), mpHandle_ asli llm/stt deta hai', () => {
+  A.doesNotMatch(cut(gs, 'var MP_WRITES', ';'), /draft|audit/);
+  const h = cut(gs, 'function mpHandle_(', '\n}\n'); A.match(h, /llm:/); A.match(h, /stt:/);
+});
+
 // ── UI helpers ──
 const u = { Date, Math, JSON, String, Number };
 vm.createContext(u); vm.runInContext(cut(html, '// ── MY PLATE ──', '// ── /MY PLATE helpers ──'), u);

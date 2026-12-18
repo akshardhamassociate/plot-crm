@@ -1637,6 +1637,8 @@ function mpCall_(email, action, data, env) {
   if (action === 'me') return withLists();
   var sh = book.getSheetByName('Task_Master');
   if (action === 'weekly.get' || action === 'weekly.save') return mpWeekly_(book, sh, me, action, data, now, last);
+  if (action === 'task.draft') return mpDraft_(book, data, env, today);
+  if (action === 'ai.audit') return mpAudit_(book, sh, me, env, now, last);
 
   if (action === 'plate.list') {
     var scope = data.scope || 'mine';
@@ -1804,6 +1806,79 @@ function mpWeekly_(book, sh, me, action, data, now, last) {
   });
   return { weekStart: wk, weekEnd: we, today: today, people: people, quiet: quiet, canEdit: admin };
 }
+// ── AI (Phase 4): Saathi wali keys hi — SARVAM_KEY (awaaz → text), GEMINI_KEY (samajh). Kuch likhta nahi, isliye lock nahi. ──
+var MP_DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+function mpJson_(txt) {
+  var m = String(txt || '').match(/\{[\s\S]*\}/), bad = 'AI se samajh nahi aaya — dobara bolo / likho.';
+  if (!m) throw new Error(bad);
+  try { return JSON.parse(m[0]); } catch (e) { throw new Error(bad); }
+}
+// Bola ya likha kaam → saaf task + sujhav. User dekh ke khud save karta hai.
+function mpDraft_(book, data, env, today) {
+  var said = mpTrim_(data.text), au = mpTrim_(data.audio);
+  if (!said && au) {
+    if (!/^https:\/\/res\.cloudinary\.com\//.test(au)) throw new Error('Ye awaaz ka link nahi chalega — app se dobara bolo.');
+    said = mpTrim_(env.stt(au));
+    if (!said) throw new Error('Awaaz sunai nahi di — phone paas rakh ke dobara bolo.');
+  }
+  if (!said) throw new Error('Bolo ya likho ki kya kaam hai.');
+  var L = mpLists_(book), p = today.split('-'), wd = MP_DAYS[new Date(Date.UTC(+p[0], p[1] - 1, +p[2])).getUTCDay()];
+  var sys = 'Tum office ke kaam likhne wale sahayak ho. User Hindi / Hinglish / English me batata hai ki kya kaam karna hai. ' +
+    'Use ek saaf, chhoti (12 shabd tak) Roman Hinglish task line me likho — kaam se shuru karo, "mujhe", "karna hai" jaise bekaar shabd hatao, naam aur jagah waise hi rakho. ' +
+    'Sirf JSON do: {"task":"","objective":"","expected":"","deadline":"","priority":"","fn":""}. ' +
+    'objective = ye kaam kyun zaroori hai (1 line; pata na ho to ""). expected = kaam hone par kya result dikhega (1 line). ' +
+    'deadline = YYYY-MM-DD. Aaj ' + today + ' (' + wd + ') hai; "aaj", "kal", "parso", "is hafte" (= Saturday), "agle somvar" jaisi baat ko date me badlo; deadline na boli ho to "". ' +
+    'priority = High / Medium / Low ("urgent", "jaldi", "aaj hi" = High). fn = inme se ek: ' + L.functions.join(' | ') + ' (koi sahi na lage to "").';
+  var o = mpJson_(env.llm([{ role: 'system', content: sys }, { role: 'user', content: said }]));
+  var dl = mpIso_(o.deadline);
+  return { transcript: said, task: mpTrim_(o.task) || said, objective: mpTrim_(o.objective), expected: mpTrim_(o.expected),
+    deadline: dl && dl >= today ? dl : '', priority: ['High', 'Medium', 'Low'].indexOf(mpTrim_(o.priority)) >= 0 ? mpTrim_(o.priority) : 'Medium',
+    fn: mpPick_(L.functions, o.fn) };
+}
+// AI audit: overload / underload / kaam kisko dena. AI ko asli naam nahi jaate — P1, P2 code (kaam ke text me bhi), jawab me wapas naam.
+function mpAudit_(book, sh, me, env, now, last) {
+  var admin = me.role === 'Admin', today = mpIso_(now), wk = mpMonday_(today), we = mpPlus_(wk, 6);
+  if (!admin && me.role !== 'Manager') throw new Error('AI audit sirf Admin / Manager ke liye hai.');
+  var ts = mpRows_(sh, last).filter(function (r) { return mpTrim_(r[0]) && mpTrim_(r[MPC.task - 1]); }).map(function (r) { return mpTask_(r, today, me); });
+  if (!admin) ts = ts.filter(function (t) { return mpSame_(t.person, me.name) || me.myFunctions.some(function (f) { return mpSame_(f, t.fn); }); });
+  var names = mpLists_(book).people.filter(function (n) { return !mpSame_(n, 'TBD'); });
+  ts.forEach(function (t) { if (t.person && !mpSame_(t.person, 'TBD') && !names.some(function (n) { return mpSame_(n, t.person); })) names.push(t.person); });
+  var code = function (n) { for (var i = 0; i < names.length; i++) if (mpSame_(names[i], n)) return 'P' + (i + 1); return mpSame_(n, 'TBD') ? 'TBD' : '?'; };
+  var esc = function (x) { return x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); };
+  var first = {}; names.forEach(function (n) { var f = n.split(/\s+/)[0].toLowerCase(); first[f] = (first[f] || 0) + 1; });
+  var full = names.map(function (n, i) { return [n, 'P' + (i + 1)]; }).sort(function (a, b) { return b[0].length - a[0].length; });
+  var mask = function (s) {
+    s = String(s || '');
+    full.forEach(function (p) { s = s.replace(new RegExp('\\b' + esc(p[0]) + '\\b', 'gi'), p[1]); });
+    names.forEach(function (n, i) { var f = n.split(/\s+/)[0]; if (f.length > 2) s = s.replace(new RegExp('\\b' + esc(f) + '\\b', 'gi'), first[f.toLowerCase()] > 1 ? 'P?' : 'P' + (i + 1)); });
+    return s.replace(/akshardham/gi, 'Company');
+  };
+  var open = ts.filter(function (t) { return MP_OPEN.indexOf(t.status) >= 0; });
+  var people = names.map(function (n, i) {
+    var o = open.filter(function (t) { return mpSame_(t.person, n); });
+    return { code: 'P' + (i + 1), name: n, open: o.length, overdue: o.filter(function (t) { return t.daysLeft != null && t.daysLeft < 0; }).length,
+      doneWeek: ts.filter(function (t) { return mpSame_(t.person, n) && t.doneOn >= wk && t.doneOn <= we; }).length,
+      fns: o.map(function (t) { return t.fn; }).filter(function (f, j, a) { return f && a.indexOf(f) === j; }) };
+  });
+  var lines = people.map(function (p) { return p.code + ': ' + p.open + ' open, ' + p.overdue + ' late, ' + p.doneWeek + ' done is hafte' + (p.fns.length ? '; Functions: ' + p.fns.join(', ') : ''); });
+  var tl = open.slice(0, 150).map(function (t) { return t.id + ' | ' + code(t.person) + ' | ' + (t.fn || '-') + ' | ' + t.status + ' | ' + (t.deadline ? t.deadline + (t.daysLeft < 0 ? ' (' + (-t.daysLeft) + ' din late)' : '') : 'deadline nahi') + ' | ' + mask(t.task).slice(0, 90); });
+  var sys = 'Tum ek team ke kaam ka audit karte ho. Logon ke naam code (P1, P2…) me hain — jawab me bhi wahi code likho, naam mat banao. ' +
+    'Sirf JSON do: {"summary":"","suggestions":[{"type":"","person":"","taskId":"","to":"","why":""}]}. ' +
+    'summary = 3-4 line Roman Hinglish: is hafte team kaisi rahi, kiske paas zyada / kam kaam, sabse badi dikkat. ' +
+    'type: "overload" (10+ open ya kai kaam late; person bharo), "underload" (0-2 open; person bharo), "move" (kisi late ya bhare hue aadmi ka ek kaam kisi aise free aadmi ko jiske paas usi Function ke kaam hain; taskId aur to bharo). ' +
+    'Har sujhav ke saath why = 1 chhoti line. Zyada se zyada 6 sujhav.';
+  var o = mpJson_(env.llm([{ role: 'system', content: sys }, { role: 'user', content: 'Aaj ' + today + '.\nLog:\n' + lines.join('\n') + '\n\nOpen kaam (ID | kiska | Function | Status | Deadline | Kaam):\n' + tl.join('\n') }]));
+  var who = function (c) { var m = /^P(\d+)$/.exec(mpTrim_(c)); return m && names[m[1] - 1] ? names[m[1] - 1] : ''; };
+  var back = function (s) { return mpTrim_(s).replace(/\bP(\d+)\b/g, function (m, n) { return names[n - 1] || m; }); };
+  var sug = (o.suggestions || []).map(function (s) {
+    var type = mpTrim_(s.type), r = { type: type, taskId: '', task: '', from: '', to: '', person: '', why: back(s.why) };
+    if (type === 'move') { var t = open.filter(function (x) { return x.id === mpTrim_(s.taskId); })[0], to = who(s.to);
+      if (!t || !to || mpSame_(to, t.person)) return null; r.taskId = t.id; r.task = t.task; r.from = t.person; r.to = to; return r; }
+    if (type === 'overload' || type === 'underload') { r.person = who(s.person); return r.person ? r : null; }
+    return null;
+  }).filter(Boolean).slice(0, 6);
+  return { summary: back(o.summary), suggestions: sug, people: people.map(function (p) { return { code: p.code, name: p.name, open: p.open, overdue: p.overdue, doneWeek: p.doneWeek }; }) };
+}
 // ── /MY PLATE ──
 
 // Asli request: sheet kholo, likhne wale kaam lock ke andar (do log ek saath likhein to dono save hon)
@@ -1814,7 +1889,10 @@ function mpHandle_(email, action, data) {
     catch (e) { throw new Error('My Plate sheet nahi khuli — jis Google account se Plot CRM ki script chalti hai, use sheet me Editor banao.'); }
     MP_TZ = book.getSpreadsheetTimeZone() || '';
     if (MP_WRITES.indexOf(action) >= 0) { lock = LockService.getScriptLock(); lock.waitLock(20000); mpEnsureDaily_(); }
-    var res = mpCall_(email, action, data, { book: book, now: new Date(), out: out });
+    var key = function (k) { var v = PropertiesService.getScriptProperties().getProperty(k); if (!v) throw new Error(k + ' script property set nahi hai — Admin se kaho.'); return v; };
+    var res = mpCall_(email, action, data, { book: book, now: new Date(), out: out,
+      llm: function (msgs) { return _openaiTools(key('GEMINI_KEY'), msgs, true).choices[0].message.content; },
+      stt: function (url) { return _sarvamSTT(key('SARVAM_KEY'), url); } });
     if (lock) { SpreadsheetApp.flush(); lock.releaseLock(); lock = null; }
     mpSend_(book, out);   // lock ke bahar — notification dheema ho to bhi doosre na rukein
     return { ok: true, data: res };

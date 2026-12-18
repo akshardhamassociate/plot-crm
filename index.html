@@ -5073,12 +5073,65 @@ function plResolveBtns(t){ const q=`'${esc(t.id)}'`, sug=plSuggest(t.objection,p
   return `<div class="row" style="gap:8px;margin-top:9px;flex-wrap:wrap">${sug?b(esc(sug)+' ko do',`plResolve(${q},{reassignTo:'${esc(sug)}'})`,'background:#2E7D32'):''}
     ${b('Kisi aur ko do',`plResolveOpen(${q})`,'background:#fff;color:#1F3864;border:1.5px solid #1F3864')}${b('Deadline +3 din',`plResolve(${q},{newDeadline:plPlus(plDlBase(${q}),3)})`,'background:#C55A11')}</div>`; }
 const plDlBase = id => { const t=plFind(id); return t&&t.deadline>pl.today?t.deadline:pl.today; };
+// ── Phase 4: bolkar kaam (Sarvam → Gemini, Saathi wali keys) ──
+let plRec=null;
+const plAiSay = t => { const el=document.getElementById('pa_ai'); if(el) el.textContent=t; };
+async function plMic(){
+  const b=document.getElementById('pa_mic');
+  if(plRec&&plRec.state==='recording'){ plRec.stop(); return; }
+  if(!window.MediaRecorder||!navigator.mediaDevices){ alert('Is phone / browser me recording nahi chalti — likh ke "AI se saaf karo" dabao.'); return; }
+  try{
+    const stream=await navigator.mediaDevices.getUserMedia({audio:true}), chunks=[];
+    plRec=new MediaRecorder(stream);
+    plRec.ondataavailable=e=>{ if(e.data&&e.data.size) chunks.push(e.data); };
+    plRec.onstop=async()=>{ stream.getTracks().forEach(t=>t.stop()); if(b){ b.textContent='🎤'; b.disabled=true; }
+      plAiSay('Sun raha hoon…');
+      const url=await uploadBlob(new Blob(chunks,{type:(chunks[0]&&chunks[0].type)||'audio/webm'}),'plate_'+Date.now()+'.webm');
+      if(!url){ if(b) b.disabled=false; plAiSay('Awaaz upload nahi hui — dobara bolo.'); return; }
+      await plDraft(url); if(b) b.disabled=false; };
+    plRec.start(); if(b) b.textContent='⏹'; plAiSay('Bol rahe ho… khatam ho to ⏹ dabao');
+  }catch(e){ alert('Mic nahi mila: '+(e.message||e)+'\nApp / browser settings me Microphone allow karo.'); }
+}
+async function plDraft(audio){
+  const text=audio?'':val('pa_task'); if(!audio&&text.length<3){ alert('Pehle kaam likho, ya 🎤 dabake bolo.'); return; }
+  plAiSay('AI samajh raha hai…');
+  try{
+    const d=await plApi('task.draft',audio?{audio}:{text}), set=(id,v)=>{ const el=document.getElementById(id); if(el&&v) el.value=v; };
+    if(!document.getElementById('pa_task')) return;   // form band ho gaya
+    set('pa_task',d.task); set('pa_obj',d.objective); set('pa_exp',d.expected);
+    if(d.deadline){ const seg=document.getElementById('pa_dl'), hit=[...seg.querySelectorAll('button')].find(x=>x.dataset.v===d.deadline);
+      if(hit) plSeg(hit); else { plSeg(seg.querySelector('[data-v=pick]')); set('pa_date',d.deadline); } }
+    const pr=[...document.querySelectorAll('#pa_pri button')].find(x=>x.dataset.v===d.priority); if(pr) plSeg(pr);
+    if(d.fn){ set('pa_fn',d.fn); plMonLive(); }
+    if(d.objective){ const det=document.querySelector('.modal details'); if(det) det.open=true; }
+    plAiSay((audio?'Suna: "'+d.transcript+'" — ':'')+'AI ne bhar diya. Ek baar dekh lo, phir save karo.');
+  }catch(e){ plAiSay(e.message); }
+}
+// AI audit (Admin / Manager): naam AI ko nahi jaate, server P1/P2 code bhejta hai
+async function plAuditOpen(){
+  modal(`<h2>🤖 AI audit</h2><div id="pl_audit"><div class="pl-skel"></div><div class="pl-skel" style="height:60px"></div><div class="tiny">Saare open kaam dekh raha hai… (10–20 sec)</div></div>
+    <button class="btn ghost wide" style="margin-top:10px" onclick="plClose()">Band karo</button>`);
+  try{ const r=await plApi('ai.audit'), el=document.getElementById('pl_audit'); if(!el) return;
+    const tag={overload:['Overload','#fdecec','#C62828'],underload:['Underload','#fef3c7','#92400e'],move:['Kaam badlo','#e8edf7','#1F3864']};
+    el.innerHTML=`<div style="font-size:.9rem;line-height:1.5;white-space:pre-line;margin-bottom:12px">${esc(r.summary||'')}</div>
+      ${r.suggestions.length?r.suggestions.map((x,i)=>`<div class="pl-card" style="--s:${tag[x.type][2]}"><span class="pl-chip" style="background:${tag[x.type][1]};color:${tag[x.type][2]}">${tag[x.type][0]}</span>
+        <div class="pl-title" style="font-size:.88rem">${x.type==='move'?`${esc(x.taskId)} · ${esc(x.task)}<div class="tiny">${esc(x.from)} → <b>${esc(x.to)}</b></div>`:esc(x.person)}</div>
+        <div class="tiny" style="margin-top:4px">${esc(x.why)}</div>
+        ${x.type==='move'&&pl.me.role==='Admin'?`<div class="pl-acts"><button class="btn sm" style="background:#1F3864" onclick="plAuditMove('${esc(x.taskId)}','${esc(x.to)}',this)">${esc(x.to)} ko do</button></div>`:''}</div>`).join('')
+        :'<div class="tiny">Koi khaas sujhav nahi — kaam theek bata hua hai.</div>'}
+      <div class="tiny" style="margin-top:8px">AI ka sujhav hai — faisla aapka. Naam AI ko nahi bheje gaye.</div>`;
+  }catch(e){ const el=document.getElementById('pl_audit'); if(el) el.innerHTML=`<div style="color:#b91c1c">${esc(e.message)}</div>`; }
+}
+async function plAuditMove(id,to,btn){ btn.disabled=true; btn.textContent='Save ho raha…';
+  try{ const t=await plApi('task.edit',{taskId:id,fields:{person:to}}); plMerge(t); btn.textContent='✓ '+to+' ko de diya'; render(); }
+  catch(e){ alert(e.message); btn.disabled=false; btn.textContent=to+' ko do'; } }
 function plTeamHTML(ts){
   const m=pl.me, obj=ts.filter(t=>t.status==='Objection'), tbd=ts.filter(t=>t.person==='TBD'&&PL_OPEN.includes(t.status));
   const people=m.role==='Admin'?m.people:[...new Set(ts.map(t=>t.person))], rows=plTeam(ts,people), max=Math.max(1,...rows.map(r=>r.open));
   const tagc={Overload:'background:#fdecec;color:#C62828',Underload:'background:#fef3c7;color:#92400e',OK:'background:#e8f5e9;color:#2E7D32'};
   const h=(x,n)=>`<div style="font-weight:800;color:#1F3864;margin:14px 0 8px">${x}${n!=null?` <span class="tiny">(${n})</span>`:''}</div>`;
-  return h('✋ Objection queue',obj.length)+(obj.length?obj.map(plCard).join(''):'<div class="tiny">Koi objection nahi 👍</div>')
+  return `<button class="btn wide" style="background:#1F3864;margin:4px 0 2px" onclick="plAuditOpen()">🤖 AI audit — kiske paas zyada / kam kaam</button>`
+    +h('✋ Objection queue',obj.length)+(obj.length?obj.map(plCard).join(''):'<div class="tiny">Koi objection nahi 👍</div>')
     +(tbd.length?h('❓ Owner tay karo',tbd.length)+tbd.map(plCard).join(''):'')
     +h('👥 Kiske paas kitna kaam')+`<div class="card" style="padding:6px 12px">${rows.map(r=>`<div onclick="pl.fPerson='${esc(r.name)}';pl.tab='chal';render()" style="cursor:pointer;padding:9px 0;border-bottom:1px solid var(--line)">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><b style="font-size:.88rem">${esc(r.name)}</b>
@@ -5174,8 +5227,8 @@ function plAddOpen(){
   modal(`<h2>➕ Naya kaam</h2>
     <div class="field"><label>Kiske liye *</label><select id="pa_person"><option value="">Apne liye (${esc(m.name)})</option>${opt(m.people.filter(p=>p!==m.name))}</select></div>
     <div class="field"><label>Kaam *</label><div style="display:flex;gap:8px"><textarea id="pa_task" rows="3" style="flex:1" placeholder="Kya karna hai, saaf likho"></textarea>
-      <button class="btn" disabled title="Jald aa raha hai" style="flex:none;background:#C55A11;opacity:.5;min-width:48px">🎤</button></div>
-      <div class="tiny">Mic: apni bhasha me bolo, AI theek se likh dega (jald aa raha hai)</div></div>
+      <button class="btn" id="pa_mic" onclick="plMic()" title="Bolkar likho" aria-label="Bolkar likho" style="flex:none;background:#C55A11;min-width:48px">🎤</button></div>
+      <div class="tiny" id="pa_ai" aria-live="polite">🎤 dabao aur apni bhasha me bolo — AI kaam, deadline, priority sab bhar dega. Ya likh ke <a href="#" onclick="plDraft();return false" style="font-weight:700;color:#C55A11">✨ AI se saaf karo</a></div></div>
     <div class="field"><label>Deadline *</label><span class="att-seg" id="pa_dl">${seg(d,'Aaj')}${seg(plPlus(d,1),'Kal',1)}${seg(plSaturday(d),'Is hafte')}${seg('pick','Date chuno')}</span>
       <input id="pa_date" type="date" min="${d}" style="display:none;margin-top:8px"></div>
     <div class="field"><label>Priority</label><span class="att-seg" id="pa_pri">${seg('High','High')}${seg('Medium','Medium',1)}${seg('Low','Low')}</span></div>
