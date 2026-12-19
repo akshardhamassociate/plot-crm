@@ -2795,6 +2795,11 @@ function tkIsPending(t,d){
 // mere pending: routine pehle, phir sabse paas wali deadline (Tasks page + Huddle dono yahi use karte hain)
 const _tkSort=(list,d)=>{ const left=t=>t.type==='routine'?-1e9:(t.due?_tkDiff(d,t.due):1e9); return list.sort((a,b)=>left(a)-left(b)); };
 function tkMine(all,me,d){ const k=String(me||'').toLowerCase(); return _tkSort(all.filter(t=>t.ownerKey===k&&tkIsPending(t,d)),d); }
+// list ko hisson me baanto: roz / is hafte / is mahine / baaki (self, assigned). items = list ke index (Huddle ka status isi index pe hai)
+const TK_GROUPS=[['daily','🔁 Roz ke kaam'],['weekly','📅 Is hafte ke kaam'],['monthly','🗓 Is mahine ke kaam'],['other','🙋 Baaki kaam']];
+function tkGroups(list){ const k=t=>t.type==='routine'&&TK_FREQ[t.freq]?t.freq:'other';
+  return TK_GROUPS.map(([g,l])=>({k:g,l,items:list.map((t,i)=>k(t)===g?i:-1).filter(i=>i>=0)})).filter(x=>x.items.length); }
+function tkGroupHTML(list,row){ return tkGroups(list).map(g=>`<details open style="margin-top:10px"><summary style="cursor:pointer;font-weight:700;font-size:.88rem;padding:4px 0">${g.l} (${g.items.length})</summary>${g.items.map(i=>row(list[i],i)).join('')}</details>`).join(''); }
 const _tkNorm=s=>String(s||'').toLowerCase().replace(/[^a-z0-9ऀ-ॿ]+/g,' ').trim();
 // ── Huddle = tasks ka roz ka view: aaj ka haal ek task pe ──
 function tkDayStatus(t,d){
@@ -2964,7 +2969,7 @@ function tasksHTML(){
         return `<details class="card" style="padding:12px 14px;margin-bottom:9px"><summary style="display:flex;align-items:center;gap:8px;cursor:pointer;list-style:none">
           <b class="grow">${esc(n)}</b><span class="tiny">${l.length} pending${late?` · <b style="color:#b91c1c">${late} late</b>`:''}</span>
           <button class="btn sm" style="background:#22c55e;flex:none" data-n="${esc(n)}" onclick="event.preventDefault();tkWa(this.dataset.n)" title="WhatsApp yaad">${IC.wa}</button></summary>
-          <div style="margin-top:10px">${l.map(t=>tkCard(t,d)).join('')}</div></details>`; }).join('')
+          <div style="margin-top:4px">${tkGroupHTML(l,t=>tkCard(t,d))}</div></details>`; }).join('')
         :'<div class="empty">Sab kaam band 👍</div>'}`;
   }
   return `<div class="main-inner">
@@ -3097,7 +3102,7 @@ function hudTaskCard(issHTML,myName){
         <button class="btn ghost sm" onclick="tkMissOpen('${esc(t.id)}')">${s.st==='notdone'?'✎':'Nahi hua'}</button></span>`}
     </div></div>`; };
   const body=!tk.loaded ? `<div class="tiny" style="margin-top:12px;${tk.err?'color:#b91c1c':''}">${esc(tk.err||'Load ho raha…')}</div>`
-    : list.length ? `<div style="margin-top:10px">${list.map(row).join('')}</div>`
+    : list.length ? tkGroupHTML(list,row)
     : `<div class="tiny" style="margin:12px 0 4px">Aaj ke liye list me koi kaam nahi — neeche likho.</div>`;
   return `<div class="card" style="padding:16px">
     <div class="row" style="justify-content:space-between;align-items:center;gap:8px">

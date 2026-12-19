@@ -252,6 +252,15 @@ test('hudNudgePerson: personal WhatsApp line for not-filled and for report adhoo
   A.ok(!/Ji जी/.test(c.hudNudgePerson('Rupesh Ji', 2, '12 Dec')), 'no double ji');
 });
 
+test('tkGroups: roz / is hafte / is mahine / baaki alag hisse, kram wahi, index list ka', () => {
+  const L = [{ type: 'routine', freq: 'weekly', title: 'w' }, { type: 'self', title: 's' }, { type: 'routine', freq: 'daily', title: 'd1' },
+    { type: 'routine', freq: 'monthly', title: 'm' }, { type: 'routine', freq: 'daily', title: 'd2' }];
+  const g = JSON.parse(JSON.stringify(c.tkGroups(L)));
+  A.deepEqual(g.map(x => x.k), ['daily', 'weekly', 'monthly', 'other']);
+  A.deepEqual(g[0].items, [2, 4]); A.deepEqual(g[1].items, [0]); A.deepEqual(g[3].items, [1]);
+  A.match(g[0].l, /Roz/); A.match(g[1].l, /hafte/); A.match(g[2].l, /mahine/);
+  A.deepEqual(JSON.parse(JSON.stringify(c.tkGroups([{ type: 'self' }]))).map(x => x.k), ['other'], 'khaali hisse nahi dikhte');
+});
 (async () => {
   let fail = 0;
   for (const [n, f] of tests) { try { await f(); console.log('✓', n); } catch (e) { fail++; console.log('✗', n, '\n ', e.message); } }
