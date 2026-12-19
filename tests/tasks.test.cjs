@@ -261,6 +261,11 @@ test('tkGroups: roz / is hafte / is mahine / baaki alag hisse, kram wahi, index 
   A.match(g[0].l, /Roz/); A.match(g[1].l, /hafte/); A.match(g[2].l, /mahine/);
   A.deepEqual(JSON.parse(JSON.stringify(c.tkGroups([{ type: 'self' }]))).map(x => x.k), ['other'], 'khaali hisse nahi dikhte');
 });
+test('routine kaam contract ke kram me: position, phir 1.1.2 se pehle 1.1.10 nahi', () => {
+  const r = t => ({ type: 'routine', freq: 'daily', title: t, ownerKey: 'k', start: '2026-12-01' });
+  const L = c.tkMine([r('सेल्स 1.1.10 · c'), r('HR 1.1.1 · x'), r('सेल्स 1.1.2 · b'), r('सेल्स 1.1.1 · a')], 'k', '2026-12-19');
+  A.deepEqual(L.map(t => t.title), ['HR 1.1.1 · x', 'सेल्स 1.1.1 · a', 'सेल्स 1.1.2 · b', 'सेल्स 1.1.10 · c']);
+});
 (async () => {
   let fail = 0;
   for (const [n, f] of tests) { try { await f(); console.log('✓', n); } catch (e) { fail++; console.log('✗', n, '\n ', e.message); } }

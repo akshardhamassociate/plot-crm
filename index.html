@@ -2793,7 +2793,8 @@ function tkIsPending(t,d){
   return t.status!=='done';
 }
 // mere pending: routine pehle, phir sabse paas wali deadline (Tasks page + Huddle dono yahi use karte hain)
-const _tkSort=(list,d)=>{ const left=t=>t.type==='routine'?-1e9:(t.due?_tkDiff(d,t.due):1e9); return list.sort((a,b)=>left(a)-left(b)); };
+const _tkSort=(list,d)=>{ const left=t=>t.type==='routine'?-1e9:(t.due?_tkDiff(d,t.due):1e9);   // routine aapas me title se ("सेल्स 1.1.2" < "सेल्स 1.1.10")
+  return list.sort((a,b)=>left(a)-left(b)||(a.type==='routine'&&b.type==='routine'?String(a.title).localeCompare(String(b.title),'en',{numeric:true}):0)); };
 function tkMine(all,me,d){ const k=String(me||'').toLowerCase(); return _tkSort(all.filter(t=>t.ownerKey===k&&tkIsPending(t,d)),d); }
 // list ko hisson me baanto: roz / is hafte / is mahine / baaki (self, assigned). items = list ke index (Huddle ka status isi index pe hai)
 const TK_GROUPS=[['daily','🔁 Roz ke kaam'],['weekly','📅 Is hafte ke kaam'],['monthly','🗓 Is mahine ke kaam'],['other','🙋 Baaki kaam']];
