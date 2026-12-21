@@ -1467,22 +1467,29 @@ function _kraSheet_(ss) {
 }
 function _kraExisting_(at) {
   var url = 'https://firestore.googleapis.com/v1/projects/' + FB_PROJECT + '/databases/(default)/documents:runQuery';
-  var q = { structuredQuery: { from: [{ collectionId: 'tasks' }], where: { fieldFilter: { field: { fieldPath: 'src' }, op: 'EQUAL', value: { stringValue: 'sheet' } } } } };
+  var eq = function (k, v) { return { fieldFilter: { field: { fieldPath: k }, op: 'EQUAL', value: { stringValue: v } } }; };   // band kaam padhna = bekaar read
+  var q = { structuredQuery: { from: [{ collectionId: 'tasks' }], where: { compositeFilter: { op: 'AND', filters: [eq('src', 'sheet'), eq('status', 'open')] } } } };
   var res = UrlFetchApp.fetch(url, { method: 'post', contentType: 'application/json', headers: { Authorization: 'Bearer ' + at }, muteHttpExceptions: true, payload: JSON.stringify(q) });
-  if (res.getResponseCode() !== 200) throw new Error('Tasks padh nahi paaye: ' + res.getContentText().slice(0, 300));
+  if (res.getResponseCode() !== 200) throw new Error(_fsErr_(res, 'Tasks padh nahi paaye'));
   var out = [];
   (JSON.parse(res.getContentText()) || []).forEach(function (x) {
-    if (!x.document) return; var f = x.document.fields || {};
-    if (f.status && f.status.stringValue === 'cancelled') return;
-    out.push(x.document.name.split('/').pop());
+    if (x.document) out.push(x.document.name.split('/').pop());
   });
   return out;
 }
-function syncKraTasks() {
+function _fsErr_(res, label) {
+  if (res.getResponseCode() === 429) return label + ' — Firestore ki aaj ki free limit khatam (Quota). Dopahar ~1:30 baje nayi limit milti hai, uske baad sync apne aap ho jayega.';
+  return label + ': ' + res.getContentText().slice(0, 300);
+}
+// har ghante ka trigger: sheet pichhle safal sync jaisi hi ho to Firestore ko chhuo hi mat (free limit bachti hai). opt.force = app ka button
+function syncKraTasks(opt) {
   var ss = SpreadsheetApp.getActiveSpreadsheet(), sh = _kraSheet_(ss), tz = Session.getScriptTimeZone();
   var vals = sh.getDataRange().getValues().slice(1);
   var rows = vals.map(function (r) { return r.slice(0, 5).map(function (v) {
     return (v instanceof Date && !isNaN(v)) ? Utilities.formatDate(v, tz, 'yyyy-MM-dd') : String(v == null ? '' : v).trim(); }); });
+  var props = PropertiesService.getScriptProperties();
+  var hash = Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, JSON.stringify([rows, KRA_NAMES]), Utilities.Charset.UTF_8));
+  if (!(opt && opt.force === true) && props.getProperty('KRA_SYNC_HASH') === hash) { Logger.log('KRA sync — sheet nahi badli, skip'); return { synced: 0, cancelled: 0, skipped: true }; }
   var at = _fcmAccessToken(), p = kraPlan_(rows, KRA_NAMES, _kraExisting_(at));
   var base = 'projects/' + FB_PROJECT + '/databases/(default)/documents/tasks/', now = String(Date.now());
   var S = function (v) { return { stringValue: String(v) }; };
@@ -1498,8 +1505,9 @@ function syncKraTasks() {
     var res = UrlFetchApp.fetch('https://firestore.googleapis.com/v1/projects/' + FB_PROJECT + '/databases/(default)/documents:commit', {
       method: 'post', contentType: 'application/json', headers: { Authorization: 'Bearer ' + at }, muteHttpExceptions: true,
       payload: JSON.stringify({ writes: writes.slice(i, i + 400) }) });
-    if (res.getResponseCode() !== 200) throw new Error('Firestore commit fail: ' + res.getContentText().slice(0, 300));
+    if (res.getResponseCode() !== 200) throw new Error(_fsErr_(res, 'Tasks save nahi hue'));
   }
+  props.setProperty('KRA_SYNC_HASH', hash);   // sirf poora safal hone ke baad — fail hua to agle ghante dobara
   if (rows.length) sh.getRange(2, 6, rows.length, 1).setValues(p.notes.map(function (n) { return [n]; }));
   Logger.log('KRA sync — ' + p.docs.length + ' chalu, ' + p.cancel.length + ' band kiye');
   return { synced: p.docs.length, cancelled: p.cancel.length };
@@ -1512,7 +1520,7 @@ function installKraSync() {
 function kraSyncFromApp_(email) {
   if (KRA_ADMINS.indexOf(email) < 0) throw new Error('Sirf admin sync kar sakte hain');
   if (!ScriptApp.getProjectTriggers().some(function (t) { return t.getHandlerFunction() === 'syncKraTasks'; })) installKraSync();
-  return syncKraTasks();
+  return syncKraTasks({ force: true });
 }
 
 var BACKUP_COLLECTIONS = ['leads', 'standups', 'attendance', 'wall', 'awards', 'config', 'watemplates'];

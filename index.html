@@ -1412,10 +1412,10 @@ async function _agTool(name,a){
     const ok=await _agConfirm((name==='save_plan'?'📋 Aaj ka plan save karun?':'🌙 Aaj ki report save karun?')
       +(v.patches.length?` (${v.patches.length} kaam update)`:'')+(newT.length?` (${newT.length} naye kaam)`:'')+'\n'+lines+(a.feedback?'\nFeedback: '+a.feedback:'')+(a.score!=null?'\nScore: '+a.score+'/10':''));
     if(!ok) return {cancelled:true,note:'User ne mana kiya — kuch save nahi hua'};
-    for(const p of v.patches){ await db.collection('tasks').doc(p.id).update(p.patch); if(p.st==='done') tkLogWork(mine.find(t=>t.id===p.id),p.rm,''); }
+    for(const p of v.patches){ await db.collection('tasks').doc(p.id).update(p.patch); _tkLocal(p.id,p.patch); if(p.st==='done') tkLogWork(mine.find(t=>t.id===p.id),p.rm,''); }
     if(newT.length) await tkAdd(newT.map(title=>({title,type:'self',owner:_ag.name,start:d,due:d})));
     await _agSaveStandup(m, name==='save_report'?{feedback:a.feedback||'',agentScore:(a.score!=null?a.score:'')}:{});
-    if(v.patches.length||newT.length){ await tkLoad(); hudMirror(); }
+    if(v.patches.length||newT.length){ _tkShow(); hudMirror(); }
     return {ok:true,tasksUpdated:v.patches.length,newTasks:newT.length,added:m.added,updated:m.updated,totalTasks:m.tasks.length}; }
   if(name==='open'){ const w=a.what; const m=document.querySelector('.modal-bg');
     if(w==='lead'&&a.id){ if(m)m.remove(); _ag=null; go('detail',a.id); }
@@ -2922,17 +2922,24 @@ let tk={all:[],tab:'mine',err:'',loaded:false,busy:false};
 const _tkMe=()=>hudMyName()||'';
 function _tkErr(e){ return (e&&e.code==='permission-denied') ? 'Tasks ka access nahi — Firestore me "tasks" ka rule chahiye (admin se kaho).' : ((e&&e.message)||String(e||'Kuch gadbad hui')); }
 function openTasks(tab){ route.view='tasks'; route.id=null; if(tab) tk.tab=tab; render(); window.scrollTo(0,0); tkLoad(); if(canViewAllHA()) teamPhonesLoad(); }
-async function tkLoad(){
-  const me=_tkMe().toLowerCase();
+// Firestore free limit = 50,000 read/din, har task doc = 1 read. Isliye: 2 min me dobara khole to purani list, band kaam mangate hi nahi,
+// aur save ke baad poori list nahi — sirf badla hua kaam (_tkLocal). force = sheet sync ke baad.
+async function tkLoad(force){
+  const me=_tkMe().toLowerCase(), key=((user&&user.email)||'')+'|'+me;
+  if(!force&&tk.loaded&&!tk.err&&tk.key===key&&Date.now()-tk.at<120000){ _tkShow(); return; }
   try{
     let docs;
-    if(canViewAllHA()) docs=(await db.collection('tasks').get()).docs;
+    if(canViewAllHA()) docs=(await db.collection('tasks').where('status','in',['open','done']).get()).docs;
     else { const [a,b]=await Promise.all([db.collection('tasks').where('ownerKey','==',me).get(), db.collection('tasks').where('byKey','==',me).get()]);
       const m={}; a.docs.concat(b.docs).forEach(x=>m[x.id]=x); docs=Object.values(m); }
-    tk.all=docs.map(x=>({id:x.id,...x.data()})); tk.err=''; tk.loaded=true;
+    tk.all=docs.map(x=>({id:x.id,...x.data()})); tk.err=''; tk.loaded=true; tk.key=key; tk.at=Date.now();
   }catch(e){ tk.err=_tkErr(e); }
-  if(route.view==='tasks'||route.view==='huddle'||route.view==='board') render();
+  _tkShow();
 }
+function _tkShow(){ if(route.view==='tasks'||route.view==='huddle'||route.view==='board') render(); }
+// server pe jo update() gaya wahi memory wale kaam pe ('done.2026-12-21' jaisa path = andar ka field)
+function _tkLocal(id,patch){ const t=tk.all.find(x=>x.id===id); if(!t) return;
+  Object.keys(patch).forEach(p=>{ const i=p.indexOf('.'); if(i<0) t[p]=patch[p]; else { const f=p.slice(0,i); t[f]={...t[f],[p.slice(i+1)]:patch[p]}; } }); }
 function tkCard(t,d,showOwner){
   const em=((user&&user.email)||'').toLowerCase(), late=!!t.due&&t.type!=='routine'&&_tkDiff(d,t.due)<0;
   const meta=[TK_TYPE[t.type]+(t.type==='routine'?' · '+(TK_FREQ[t.freq]||''):''), t.type==='assigned'&&t.by?'diya: '+t.by:'', showOwner?'👤 '+t.owner:''].filter(Boolean).join(' · ');
@@ -3013,12 +3020,12 @@ async function tkAdd(rows){
   if(tk.busy) return; tk.busy=true;
   const me=_tkMe(), em=((user&&user.email)||'').toLowerCase();
   try{
-    const b=db.batch();
-    rows.forEach(r=>b.set(db.collection('tasks').doc(uid()),{title:r.title,type:r.type,owner:r.owner,ownerKey:r.owner.toLowerCase(),freq:r.freq||'',
+    const b=db.batch(), added=rows.map(r=>({id:uid(),title:r.title,type:r.type,owner:r.owner,ownerKey:r.owner.toLowerCase(),freq:r.freq||'',
       start:r.start||today(),due:r.due||'',status:'open',by:me,byKey:me.toLowerCase(),byEmail:em,ts:Date.now(),...(r.plateId?{plateId:r.plateId}:{})}));
-    await b.commit(); toast(rows.length+' kaam add ✓');
+    added.forEach(({id,...f})=>b.set(db.collection('tasks').doc(id),f));
+    await b.commit(); tk.all.push(...added); toast(rows.length+' kaam add ✓');
     const f=document.getElementById('tk_title')||document.getElementById('tk_bulk'); if(f&&f.closest('.modal-bg')) f.closest('.modal-bg').remove();   // sirf apna form — Saathi chat khuli rahe
-    tk.busy=false; await tkLoad();
+    tk.busy=false; if(tk.loaded) _tkShow(); else await tkLoad();
   }catch(e){ tk.busy=false; alert(_tkErr(e)); }
 }
 function tkBulkOpen(){
@@ -3052,15 +3059,15 @@ async function tkDoneSave(id){
   tk.busy=true;
   try{
     const u=hasFile?await uploadFile('tk_file'):'', url=/^https?:/.test(u||'')?u:'';
-    await db.collection('tasks').doc(id).update(tkDonePatch(t,today(),proof,url,_tkMe())); tkLogWork(t,proof,url);
+    const p=tkDonePatch(t,today(),proof,url,_tkMe()); await db.collection('tasks').doc(id).update(p); _tkLocal(id,p); tkLogWork(t,proof,url);
     toast('Done ✓'); const m=document.querySelector('.modal-bg'); if(m) m.remove();
-    tk.busy=false; await tkLoad(); if(t.ownerKey===_tkMe().toLowerCase()) hudMirror();
+    tk.busy=false; _tkShow(); if(t.ownerKey===_tkMe().toLowerCase()) hudMirror();
   }catch(e){ tk.busy=false; alert(_tkErr(e)); }
 }
 // har Done → Drive (Naam / Mahina / Date) folder + "work_index" sheet (Code.gs saveWork_)
 function tkLogWork(t,proof,url){ if(t) _postServer('work',{name:t.owner,date:today(),type:t.type,title:t.title,proof:proof||'',url:url||''}); }
 async function tkDelete(id){ if(!confirm('Ye kaam hata dein?')) return;
-  try{ await db.collection('tasks').doc(id).delete(); toast('Hata diya'); await tkLoad(); }catch(e){ alert(_tkErr(e)); } }
+  try{ await db.collection('tasks').doc(id).delete(); tk.all=tk.all.filter(t=>t.id!==id); toast('Hata diya'); _tkShow(); }catch(e){ alert(_tkErr(e)); } }
 // Ek screen: jiske kaam pending, uska ek-tap WhatsApp (madam/Kamana subah yahin se bhejein). ✓ = is device se aaj bheja
 function tkRemindOpen(){
   const d=today(), rem=tkReminders(tk.all,EXECS,d), sent=tk.sent||{};
@@ -3084,7 +3091,7 @@ async function tkSheetSync(){
   try{
     const r=await fetch(AUDIT_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({type:'kra_sync',record:{},idt:await _idt()})});
     const j=await r.json(); if(!j.ok) throw new Error(j.error||'Sync fail');
-    tk.busy=false; toast('✓ Sheet sync — '+j.data.synced+' chalu, '+j.data.cancelled+' band'); await tkLoad();
+    tk.busy=false; toast('✓ Sheet sync — '+j.data.synced+' chalu, '+j.data.cancelled+' band'); await tkLoad(true);
   }catch(e){ alert('Sheet sync nahi hua: '+((e&&e.message)||e)); }
   tk.busy=false;
 }
@@ -3133,9 +3140,12 @@ async function hudMirror(){
     const tasks=hudMirrorTasks(tkDayList(tk.all,name,d),d,old?stdTasks(old):[]);
     const issues=hud.draft.date===d?hud.draft.issues.map(x=>(x||'').trim()).filter(Boolean):(old?stdIssues(old):[]);
     if(!tasks.length&&!issues.length) return;
-    await ref.set({date:d,name,nameKey:name.toLowerCase(),tasks,issues,fromTasks:true,ts:Date.now()},{merge:true});
+    const doc={date:d,name,nameKey:name.toLowerCase(),tasks,issues,fromTasks:true,ts:Date.now()}; await ref.set(doc,{merge:true});
     pushHuddleSheet({date:d,name,yesterday:old?stdYesterday(old):[],tasks,issues}); home.loaded=false;
-    if(route.view==='huddle') hudLoad();
+    // hudLoad() poori history + team dobara padhta tha (har Done pe) — yahan sirf aaj ki apni entry badalni hai
+    const row={...(old||{}),...doc,id}, put=l=>[...(l||[]).filter(x=>x.id!==id),row];
+    hud.mine=put(hud.mine).sort((a,b)=>(b.date||'').localeCompare(a.date||'')); if(hud.date===d&&canViewAllHA()) hud.items=put(hud.items).sort((a,b)=>(a.name||'').localeCompare(b.name||''));
+    if(route.view==='huddle'){ if(!hud.editing) hudFillDraftFor(hud.draft.date); render(); }
   }catch(e){ console.warn('huddle mirror',e); }
 }
 // aaj ke standup me Saathi/purane form ki lines jo abhi task nahi → Self task (taaki Done/proof/yaad sab ek jagah)
@@ -3169,8 +3179,8 @@ function tkMissOpen(id){ const t=tk.all.find(x=>x.id===id); if(!t) return; const
 }
 async function tkMissSave(id){ const t=tk.all.find(x=>x.id===id); if(!t||tk.busy) return;
   try{ const p=tkMissPatch(t,today(),val('tk_miss'),_tkMe()); tk.busy=true;
-    await db.collection('tasks').doc(id).update(p); toast('Save ✓');
-    const m=document.querySelector('.modal-bg'); if(m) m.remove(); tk.busy=false; await tkLoad(); hudMirror();
+    await db.collection('tasks').doc(id).update(p); _tkLocal(id,p); toast('Save ✓');
+    const m=document.querySelector('.modal-bg'); if(m) m.remove(); tk.busy=false; _tkShow(); hudMirror();
   }catch(e){ tk.busy=false; alert(_tkErr(e)); } }
 function tkGroupShare(){ const d=today();
   window.open('https://wa.me/?text='+encodeURIComponent(tkGroupText(tk.all.filter(t=>tkIsPending(t,d)),d)),'_blank'); }

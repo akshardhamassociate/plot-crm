@@ -266,6 +266,61 @@ test('routine kaam contract ke kram me: position, phir 1.1.2 se pehle 1.1.10 nah
   const L = c.tkMine([r('सेल्स 1.1.10 · c'), r('HR 1.1.1 · x'), r('सेल्स 1.1.2 · b'), r('सेल्स 1.1.1 · a')], 'k', '2026-12-19');
   A.deepEqual(L.map(t => t.title), ['HR 1.1.1 · x', 'सेल्स 1.1.1 · a', 'सेल्स 1.1.2 · b', 'सेल्स 1.1.10 · c']);
 });
+/* ── Firestore reads bachana (21 Dec: "429 Quota exceeded") ── */
+const k = { console, Date, Math, JSON, setTimeout, today: () => '2026-12-19', esc: s => String(s), user: { email: 'luv@x.com' }, hudMyName: () => 'Luv', alert: m => { throw new Error(m); } };   // alag context: upar ka ek test tkLoad ko stub karta hai
+vm.createContext(k); vm.runInContext(src, k);
+function fakeDb(docs) {
+  const log = { gets: [], updates: [] };
+  const q = f => ({ where: (k, op, v) => q(f.concat([[k, op, v]])),
+    get: async () => { log.gets.push(f); return { docs: docs.filter(x => f.every(([k, op, v]) => op === 'in' ? v.includes(x[k]) : x[k] === v)).map(x => ({ id: x.id, data: () => JSON.parse(JSON.stringify(x)) })) }; } });
+  k.db = { collection: () => Object.assign(q([]), { doc: id => ({ id, update: async p => log.updates.push([id, p]), delete: async () => {} }) }),
+    batch: () => ({ set() {}, commit: async () => {} }) };
+  return log;
+}
+const R = (id, o) => Object.assign({ id, title: id, type: 'routine', freq: 'daily', ownerKey: 'luv', owner: 'Luv', start: '2026-12-01', status: 'open' }, o);
+function resetTk(admin) { k.canViewAllHA = () => admin; k.isAdmin = () => admin; k.route = { view: 'x' }; k.render = () => {}; k.toast = () => {}; k.uid = () => 'new1';
+  k.document = { querySelector: () => null, getElementById: () => null }; vm.runInContext("tk={all:[],tab:'mine',err:'',loaded:false,busy:false}", k); }
+const tkAll = () => JSON.parse(JSON.stringify(vm.runInContext('tk.all', k)));
+
+test('tkLoad: admin ke liye band (cancelled) kaam server se padhe hi nahi jaate', async () => {
+  resetTk(true); fakeDb([R('a'), R('b', { status: 'cancelled' }), R('c', { type: 'self', status: 'done' })]);
+  await k.tkLoad(); A.deepEqual(tkAll().map(t => t.id), ['a', 'c']);
+});
+test('tkLoad: 2 minute me page dobara khole to dobara read nahi; true = zaroor padho', async () => {
+  resetTk(true); const log = fakeDb([R('a')]);
+  await k.tkLoad(); await k.tkLoad(); A.equal(log.gets.length, 1);
+  await k.tkLoad(true); A.equal(log.gets.length, 2);
+});
+test('tkLoad: naam badla to purani list nahi dikhti, dobara padhta hai', async () => {
+  resetTk(false); const log = fakeDb([R('a')]); await k.tkLoad(); const n = log.gets.length;
+  k.hudMyName = () => 'Bhavesh'; try { await k.tkLoad(); } finally { k.hudMyName = () => 'Luv'; }
+  A.ok(log.gets.length > n); A.deepEqual(tkAll(), []);
+});
+test('Nahi hua save: sirf wahi kaam badalta hai, poori list dobara nahi padhi jaati', async () => {
+  resetTk(true); const log = fakeDb([R('a'), R('b')]); await k.tkLoad(); const n = log.gets.length;
+  k.val = () => 'client nahi mila'; k.hudMirror = () => {}; await k.tkMissSave('a');
+  A.equal(log.updates.length, 1); A.equal(log.gets.length, n, 'koi naya read nahi');
+  A.equal(k.tkDayStatus(tkAll()[0], '2026-12-19').st, 'notdone'); A.equal(k.tkDayStatus(tkAll()[1], '2026-12-19').st, '');
+});
+test('Done save: list me turant Done, purane din ka record bacha, koi naya read nahi', async () => {
+  resetTk(true); const log = fakeDb([R('a', { done: { '2026-12-18': { proof: 'kal' } } })]); await k.tkLoad(); const n = log.gets.length;
+  k.val = () => '20 call'; k.hudMirror = () => {}; k._postServer = () => {}; await k.tkDoneSave('a');
+  const t = tkAll()[0]; A.equal(log.gets.length, n); A.equal(k.tkDayStatus(t, '2026-12-19').proof, '20 call'); A.equal(t.done['2026-12-18'].proof, 'kal');
+});
+test('Naya kaam: list me turant judta hai, koi naya read nahi', async () => {
+  resetTk(true); const log = fakeDb([R('a')]); await k.tkLoad(); const n = log.gets.length;
+  await k.tkAdd([{ title: 'Naya', type: 'self', owner: 'Luv' }]);
+  A.equal(log.gets.length, n); A.deepEqual(tkAll().map(t => [t.id, t.title]), [['a', 'a'], ['new1', 'Naya']]);
+});
+test('hudMirror: Done ke baad Huddle ki list aur team board memory se badalte hain, poori history dobara nahi padhi jaati', async () => {
+  resetTk(true); const log = fakeDb([R('a')]); await k.tkLoad(); let loads = 0, saved;
+  const col = k.db.collection; k.db.collection = n => n === 'standups' ? { doc: () => ({ get: async () => ({ exists: false }), set: async d => { saved = d; } }) } : col(n);
+  Object.assign(k, { route: { view: 'huddle' }, hud: { date: '2026-12-19', editing: false, draft: { date: '2026-12-18', issues: [] }, mine: [{ id: 'old', date: '2026-12-18' }], items: [{ id: 'x', name: 'Zed' }] },
+    hudFillDraftFor() {}, hudLoad: () => { loads++; }, pushHuddleSheet() {}, home: {}, stdTasks: () => [], stdIssues: () => [], stdYesterday: () => [] });
+  await vm.runInContext(src.slice(src.indexOf('async function hudMirror(){'), src.indexOf('// aaj ke standup me Saathi')) + ';hudMirror()', k);
+  A.equal(loads, 0); A.equal(saved.tasks.length, 1);
+  A.deepEqual(k.hud.mine.map(x => x.date), ['2026-12-19', '2026-12-18']); A.deepEqual(k.hud.items.map(x => x.name), ['Luv', 'Zed']);
+});
 (async () => {
   let fail = 0;
   for (const [n, f] of tests) { try { await f(); console.log('✓', n); } catch (e) { fail++; console.log('✗', n, '\n ', e.message); } }

@@ -72,6 +72,36 @@ test('workRow_: index sheet row order matches WORK_COLS', () => {
   A.deepEqual(JSON.parse(JSON.stringify(r)), ['2026-12-10', 'Luv', 'routine', 'Calls', '22 call', 'F', 'D', 'NOW']);
 });
 
+/* ── Har ghante ka sync: sheet na badle to Firestore ko haath nahi (21 Dec: "429 Quota exceeded") ── */
+function syncEnv() {
+  const e = { sheet: [['Naam', 'Frequency', 'Kaam', 'Active', 'Shuru', 'Sync status'], ['Luv', 'daily', 'Calls', 'yes', '', '']], calls: [], props: {}, fail: false };
+  const sh = { getDataRange: () => ({ getValues: () => e.sheet }), getRange: () => ({ setValues() {} }) };
+  Object.assign(c, { FB_PROJECT: 'p', _fcmAccessToken: () => 't', getOrCreateSheet: () => sh, Logger: { log() {} },
+    SpreadsheetApp: { getActiveSpreadsheet: () => ({ getSheetByName: () => sh }) }, Session: { getScriptTimeZone: () => 'Asia/Kolkata' },
+    Utilities: { formatDate: () => '2026-12-21', DigestAlgorithm: { SHA_256: 1 }, Charset: { UTF_8: 1 }, computeDigest: (_, x) => x, base64EncodeWebSafe: x => require('crypto').createHash('sha256').update(x).digest('base64url') },
+    PropertiesService: { getScriptProperties: () => ({ getProperty: k => e.props[k] || null, setProperty: (k, v) => { e.props[k] = v; } }) },
+    ScriptApp: { getProjectTriggers: () => [{ getHandlerFunction: () => 'syncKraTasks' }] },
+    UrlFetchApp: { fetch: (url, o) => { e.calls.push([url.split(':').pop(), JSON.parse(o.payload)]); return { getResponseCode: () => e.fail ? 429 : 200, getContentText: () => e.fail ? 'Quota exceeded' : '[]' }; } } });
+  return e;
+}
+vm.runInContext(gs.slice(gs.indexOf('function _kraSheet_('), gs.indexOf('var BACKUP_COLLECTIONS')), c);
+test('har ghante ka sync: sheet same = 0 Firestore call; sheet badli = sync', () => {
+  const e = syncEnv(); c.syncKraTasks({ triggerUid: '1' }); const n = e.calls.length; A.ok(n > 0);
+  c.syncKraTasks({ triggerUid: '1' }); A.equal(e.calls.length, n);
+  e.sheet[1][2] = 'Naya naam'; c.syncKraTasks({ triggerUid: '1' }); A.ok(e.calls.length > n);
+});
+test('app ka sync button hamesha chalta hai, sheet same ho tab bhi', () => {
+  const e = syncEnv(); c.syncKraTasks({}); const n = e.calls.length;
+  A.equal(c.kraSyncFromApp_('trainer.akshardham@gmail.com').synced, 1); A.ok(e.calls.length > n);
+});
+test('sync fail (429) ho to agle ghante dobara koshish hoti hai', () => {
+  const e = syncEnv(); e.fail = true; A.throws(() => c.syncKraTasks({}), /Quota/); e.fail = false; const n = e.calls.length;
+  c.syncKraTasks({}); A.ok(e.calls.length > n);
+});
+test('sync sirf chalu (open) kaam padhta hai, band wale nahi', () => {
+  const e = syncEnv(); c.syncKraTasks({}); const q = JSON.stringify(e.calls[0]);
+  A.match(q, /"status"/); A.match(q, /"open"/); A.match(q, /"src"/);
+});
 (async () => {
   let fail = 0;
   for (const [n, f] of tests) { try { await f(); console.log('✓', n); } catch (e) { fail++; console.log('✗', n, '\n ', e.message); } }
