@@ -347,6 +347,18 @@ test('_tkLocal: TK_DEL wala field memory se bhi hatta hai, baaki din bache rehte
   resetTk(true); vm.runInContext("tk.all=[{id:'a',done:{'2026-12-18':{p:1},'2026-12-19':{p:2}}}]", k);
   const DEL = vm.runInContext('TK_DEL', k); k._tkLocal('a', { 'done.2026-12-19': DEL }); A.ok(DEL, 'TK_DEL hona chahiye'); A.deepEqual(vm.runInContext('Object.keys(tk.all[0].done)', k), ['2026-12-18']);
 });
+/* ── Huddle report (WhatsApp) — har bande ki ek line, sirf "Nahi hua" wale kaam naam se ── */
+test('hudReportData: har bande ka total / ho gaye / nahi hue / baaki, sirf nahi hue kaam wajah ke saath, aur kisne nahi bhara', () => {
+  const items = [
+    { name: 'Luv', tasks: [{ t: 'AI KRA 1 · AI plan (Roz)', st: 'done' }, { t: 'AI KRA 2 · Data collect (Roz)', st: 'notdone', rm: 'Data nahi mila' }, { t: 'AI KRA 3 · Sales me AI (Weekly)', st: '' }, { t: '', st: '' }] },
+    { name: 'Ankush', tasks: [{ t: 'Sales KRA 1 · Lead (Roz)', st: 'done' }, { t: 'Sales KRA 2 · Visit (Roz)', st: 'done' }] },
+  ];
+  const r = JSON.parse(JSON.stringify(c.hudReportData(items, ['Ankush', 'Luv', 'Kamana'])));
+  A.deepEqual(r.people.map(p => [p.n, p.tot, p.done, p.no, p.left]), [['Ankush', 2, 2, 0, 0], ['Luv', 3, 1, 1, 1]], 'sabse zyada % pehle; khaali line gini nahi');
+  A.deepEqual(r.people[1].miss, [{ pre: 'AI KRA 2', rest: 'Data collect', rm: 'Data nahi mila' }]);
+  A.deepEqual(r.pending, ['Kamana']);
+  A.deepEqual([r.tot, r.done], [5, 3]);
+});
 (async () => {
   let fail = 0;
   for (const [n, f] of tests) { try { await f(); console.log('✓', n); } catch (e) { fail++; console.log('✗', n, '\n ', e.message); } }

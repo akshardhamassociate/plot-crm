@@ -2526,7 +2526,11 @@ function _reportCanvas(title, sub, rows){
   x.fillStyle='#fff'; x.font='bold 27px Arial'; x.fillText(title,pad,44);
   x.fillStyle='#cbd5e1'; x.font='16px Arial'; x.fillText(sub,pad,76);
   let y=head+pad+6; x.font='18px Arial';
-  rows.forEach(r=>{ x.fillStyle=r.c||'#111827'; x.font=(r.b?'bold ':'')+'18px Arial'; x.fillText((r.t||'').slice(0,70),pad+(r.pad||0),y); y+=lh; });
+  rows.forEach(r=>{ x.fillStyle=r.c||'#111827'; x.font=(r.b?'bold ':'')+'18px Arial'; x.fillText((r.t||'').slice(0,r.bar?18:70),pad+(r.pad||0),y);
+    if(r.bar){ const bx=220, bw=W-bx-pad-230, f=n=>r.bar.tot?bw*n/r.bar.tot:0;
+      x.fillStyle='#eef0f6'; x.fillRect(bx,y-14,bw,14); x.fillStyle='#16a34a'; x.fillRect(bx,y-14,f(r.bar.done),14); x.fillStyle='#dc2626'; x.fillRect(bx+f(r.bar.done),y-14,f(r.bar.no),14); }
+    if(r.r){ x.fillStyle=r.rc||'#475569'; x.font='bold 17px Arial'; x.textAlign='right'; x.fillText(r.r,W-pad,y); x.textAlign='left'; }
+    y+=lh; });
   return cv;
 }
 function shareReport(title, sub, rows, text){
@@ -2570,17 +2574,19 @@ function hudNudgeCard(){ if(new Date(hud.date+'T00:00:00Z').getUTCDay()===0||isH
 function hudNudgeGroup(){ window.open('https://wa.me/?text='+encodeURIComponent(hudNudgeText(fmtDate(hud.date),_hudDef())),'_blank'); }
 function hudNudgeWa(name,left){ window.open('https://wa.me/'+_waNum(TEAM_PHONES[name]||'')+'?text='+encodeURIComponent(hudNudgePerson(name,left,fmtDate(hud.date))),'_blank'); }
 function hudShareReport(){
-  const posted=hud.items.slice().sort((a,b)=>(a.name||'').localeCompare(b.name||''));
-  const pk=new Set(posted.map(x=>(x.nameKey||(x.name||'').toLowerCase())));
-  const missing=EXECS.filter(n=>!pk.has(n.toLowerCase()));
-  const rows=[], lines=[]; const mk=st=>st==='done'?'✅':st==='partial'?'🟡':st==='notdone'?'❌':'•';
-  posted.forEach(s=>{ rows.push({t:(s.name||'?'),b:true}); lines.push('*'+(s.name||'?')+'*');
-    stdTasks(s).forEach(t=>{ rows.push({t:mk(t.st)+' '+t.t+(t.proof?' ('+t.proof+')':''),pad:12}); lines.push(mk(t.st)+' '+t.t+(t.proof?' — '+t.proof:'')); });
-  });
-  if(missing.length){ rows.push({t:'Pending: '+missing.join(', '),c:'#b91c1c'}); }
-  const dt=fmtDate(hud.date);
-  const text='📋 *Daily Huddle — '+dt+'*\n\n'+lines.join('\n')+(missing.length?'\n\n⏳ *Pending standup:* '+missing.join(', ')+'\n🙏 Kripya apna standup bhar dein.':'')+'\n\n📲 Huddle kholein: https://akshardhamassociate.github.io/plot-crm/#huddle';
-  shareReport('Daily Huddle — '+dt, posted.length+' posted'+(missing.length?' · '+missing.length+' pending':''), rows, text);
+  const R=hudReportData(hud.items.map(x=>({name:x.name,tasks:stdTasks(x)})),EXECS), dt=fmtDate(hud.date), pc=(a,b)=>b?Math.round(a/b*100):0;
+  const ic=p=>!p.tot?'⚪':!p.left?'✅':p.done||p.no?'🟡':'⚪', rows=[], lines=[];
+  R.people.forEach(p=>{ rows.push({t:p.n,b:true,bar:p.tot?p:null,r:p.tot?`${p.done}/${p.tot}${p.no?' · ✕'+p.no:''}${p.left?' · '+p.left+' baaki':''}`:'—',rc:!p.tot?'#94a3b8':p.left?'#b45309':'#15803d'});
+    lines.push(`${ic(p)} *${p.n}* — ${p.tot?`${p.done}/${p.tot} ho gaye${p.no?` · ${p.no} nahi hue`:''}${p.left?` · ${p.left} baaki`:''}`:'koi kaam nahi'}`); });
+  const miss=R.people.filter(p=>p.miss.length);
+  if(miss.length){ rows.push({t:''},{t:'✕ Nahi hue — wajah',b:true,c:'#b91c1c'}); lines.push('','❌ *Nahi hue (wajah)*');
+    miss.forEach(p=>{ const show=p.miss.slice(0,3); rows.push({t:p.n,b:true,c:'#334155'}); lines.push('*'+p.n+'*');
+      show.forEach(m=>{ const k=(m.pre?m.pre+' · ':'')+m.rest+(m.rm?' — '+m.rm:''); rows.push({t:'• '+k,pad:14,c:'#7f1d1d'}); lines.push('• '+(m.pre?m.pre+' ('+m.rest+')':m.rest)+(m.rm?' — '+m.rm:'')); });
+      if(p.miss.length>3){ rows.push({t:`+${p.miss.length-3} aur`,pad:14,c:'#94a3b8'}); lines.push(`+${p.miss.length-3} aur`); } }); }
+  if(R.pending.length){ rows.push({t:''},{t:'⏳ Nahi bhara',c:'#b91c1c',b:true}); for(let i=0;i<R.pending.length;i+=3) rows.push({t:R.pending.slice(i,i+3).join(', '),pad:14,c:'#b91c1c'}); }
+  const sub=`Team: ${R.done}/${R.tot} kaam ho gaye (${pc(R.done,R.tot)}%) · ${R.people.length} ne bhara${R.pending.length?' · '+R.pending.length+' baaki':''}`;
+  const text=`📋 *Daily Huddle — ${dt}*\n${sub}\n\n`+lines.join('\n')+(R.pending.length?'\n\n⏳ *Nahi bhara:* '+R.pending.join(', ')+'\n🙏 Kripya Huddle me apne kaam pe Done / Nahi hua lagayein.':'')+'\n\n📲 Huddle kholein: https://akshardhamassociate.github.io/plot-crm/#huddle';
+  shareReport('Daily Huddle — '+dt, sub, rows, text);
 }
 
 // mode: 'plan' | 'report' (Home ke tiles se seedha) — warna 2 baje se pehle plan, baad me report
@@ -2837,6 +2843,12 @@ function tkBoardCols(list,st,f){ const k=t=>t.type==='routine'&&TK_FREQ[t.freq]?
 // "AI KRA 1 · AI kahan use ... (Roz)" → chhota label + kaam (frequency tag alag dikhta hai)
 function tkSplitTitle(title){ const s=String(title||'').replace(/\s*\((Roz|Weekly|Monthly)\)$/,''), i=s.indexOf(' · ');
   return i>0&&i<=32?{pre:s.slice(0,i),rest:s.slice(i+3)}:{pre:'',rest:s}; }
+// Huddle report: har bande ki ek line (kitne ho gaye / nahi hue / baaki) + sirf "Nahi hua" wale kaam wajah ke saath
+function hudReportData(items,names){ const seen=new Set(), people=items.map(s=>{ seen.add(String(s.name||'').toLowerCase());
+    const t=(s.tasks||[]).filter(x=>x&&x.t), done=t.filter(x=>x.st==='done').length, no=t.filter(x=>x.st==='notdone');
+    return {n:s.name||'?',tot:t.length,done,no:no.length,left:t.length-done-no.length,miss:no.map(x=>({...tkSplitTitle(x.t),rm:x.rm||''}))}; });
+  const pc=p=>p.tot?p.done/p.tot:-1; people.sort((a,b)=>pc(b)-pc(a)||a.n.localeCompare(b.n));
+  return {people,pending:names.filter(n=>!seen.has(n.toLowerCase())),tot:people.reduce((a,p)=>a+p.tot,0),done:people.reduce((a,p)=>a+p.done,0)}; }
 // aaj ka Done / Nahi hua wapas (galti se laga). TK_DEL = Firestore me field hatao
 const TK_DEL='__tk_del__';
 function tkUndoPatch(t,d,st){
