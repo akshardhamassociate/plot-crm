@@ -321,6 +321,32 @@ test('hudMirror: Done ke baad Huddle ki list aur team board memory se badalte ha
   A.equal(loads, 0); A.equal(saved.tasks.length, 1);
   A.deepEqual(k.hud.mine.map(x => x.date), ['2026-12-19', '2026-12-18']); A.deepEqual(k.hud.items.map(x => x.name), ['Luv', 'Zed']);
 });
+/* ── Huddle Board view ── */
+test('tkBoardCols: Karna hai / Ho gaya / Nahi hua khane + filter (Roz / hafte / mahine / baaki) ki ginti', () => {
+  const L = [mk({ type: 'routine', freq: 'daily', title: 'd1' }), mk({ type: 'routine', freq: 'weekly', title: 'w1' }), mk({ type: 'self', title: 's1' }), mk({ type: 'routine', freq: 'daily', title: 'd2' })];
+  const st = [{ st: 'done' }, { st: '' }, { st: 'notdone' }, { st: '' }];
+  const all = JSON.parse(JSON.stringify(c.tkBoardCols(L, st, 'all')));
+  A.deepEqual([all.todo, all.done, all.no], [[3, 1], [0], [2]], 'har khane me pehle Roz, phir hafte, mahine, baaki');
+  A.deepEqual(all.counts, { all: 4, daily: 2, weekly: 1, monthly: 0, other: 1 });
+  const roz = JSON.parse(JSON.stringify(c.tkBoardCols(L, st, 'daily')));
+  A.deepEqual([roz.todo, roz.done, roz.no], [[3], [0], []]);
+});
+test('tkSplitTitle: "AI KRA 1 · ..." ka chhota label alag, aage ka (Roz) hata ke', () => {
+  A.deepEqual(JSON.parse(JSON.stringify(c.tkSplitTitle('AI KRA 1 · AI kahan use ho sakta hai (Roz)'))), { pre: 'AI KRA 1', rest: 'AI kahan use ho sakta hai' });
+  A.deepEqual(JSON.parse(JSON.stringify(c.tkSplitTitle('Digital Marketing KRA 7 · Ads ki sachchai (Monthly)'))), { pre: 'Digital Marketing KRA 7', rest: 'Ads ki sachchai' });
+  A.deepEqual(JSON.parse(JSON.stringify(c.tkSplitTitle('T-0039 · CRM intelligent banana'))), { pre: 'T-0039', rest: 'CRM intelligent banana' });
+  A.deepEqual(JSON.parse(JSON.stringify(c.tkSplitTitle('20 gaon ki visit'))), { pre: '', rest: '20 gaon ki visit' });
+});
+test('tkUndoPatch: aaj ka Done / Nahi hua wapas — sirf aaj ka record hatta hai', () => {
+  const r = mk({ type: 'routine', freq: 'weekly', done: { '2026-12-14': { proof: 'x', date: D } }, miss: { [D]: { rm: 'y' } } });
+  A.deepEqual(JSON.parse(JSON.stringify(c.tkUndoPatch(r, D, 'done'))), { 'done.2026-12-14': vm.runInContext('TK_DEL', c) });
+  A.deepEqual(JSON.parse(JSON.stringify(c.tkUndoPatch(r, D, 'notdone'))), { ['miss.' + D]: vm.runInContext('TK_DEL', c) });
+  A.deepEqual(JSON.parse(JSON.stringify(c.tkUndoPatch(mk({ type: 'self', status: 'done', doneDate: D }), D, 'done'))), { status: 'open', doneDate: '', proof: '', proofUrl: '' });
+});
+test('_tkLocal: TK_DEL wala field memory se bhi hatta hai, baaki din bache rehte hain', () => {
+  resetTk(true); vm.runInContext("tk.all=[{id:'a',done:{'2026-12-18':{p:1},'2026-12-19':{p:2}}}]", k);
+  const DEL = vm.runInContext('TK_DEL', k); k._tkLocal('a', { 'done.2026-12-19': DEL }); A.ok(DEL, 'TK_DEL hona chahiye'); A.deepEqual(vm.runInContext('Object.keys(tk.all[0].done)', k), ['2026-12-18']);
+});
 (async () => {
   let fail = 0;
   for (const [n, f] of tests) { try { await f(); console.log('✓', n); } catch (e) { fail++; console.log('✗', n, '\n ', e.message); } }

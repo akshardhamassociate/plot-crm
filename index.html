@@ -316,7 +316,36 @@
   .hud-fb-view .hud-lbl{color:var(--brand)}
   /* huddle desktop: form left (sticky), board/history right */
   .hud-wrap{display:grid;gap:18px}
-  @media(min-width:1000px){ .hud-wrap{grid-template-columns:370px 1fr;align-items:start} .hud-left{position:sticky;top:20px} }
+  @media(min-width:1000px){ .hud-wrap{grid-template-columns:370px 1fr;align-items:start} .hud-left{position:sticky;top:20px}
+    .hud-wrap.hb,.hud-wrap.hb1{grid-template-columns:minmax(0,1fr)} .hud-wrap.hb .hud-left,.hud-wrap.hb1 .hud-left{position:static} }
+  @media(min-width:1300px){ .hud-wrap.hb{grid-template-columns:minmax(0,1fr) 340px} }   /* 272px menu ke baad bhi board ko ~650px mile */
+  /* Huddle Board: Karna hai / Ho gaya / Nahi hua. Chaudi jagah = 3 khane, patli (phone) = 3 tab */
+  .tkb{container-type:inline-size}
+  .tkb-prog{display:flex;gap:14px;align-items:center;margin-top:12px}
+  .tkb-big{font-size:1.9rem;font-weight:800;line-height:1}.tkb-big small{font-size:.95rem;color:var(--muted);font-weight:600}
+  .tkb-track{height:11px;border-radius:99px;background:#eef0f6;overflow:hidden;display:flex}.tkb-track i{display:block;height:100%}
+  .tkb-leg{display:flex;gap:12px;flex-wrap:wrap;font-size:.78rem;color:var(--muted);margin-top:6px}.tkb-leg b{color:var(--ink)}
+  .tkb-dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:4px}
+  .tkb-chips{display:flex;gap:7px;flex-wrap:wrap;margin:14px 0 10px}
+  .tkb-chip{border:1px solid var(--line);background:#fff;border-radius:99px;padding:6px 12px;font:inherit;font-size:.82rem;font-weight:600;cursor:pointer;color:var(--ink)}
+  .tkb-chip.on{background:var(--ink);color:#fff;border-color:var(--ink)}.tkb-chip span{opacity:.6;margin-left:3px}
+  .tkb-tabs{display:flex;gap:6px;margin-bottom:10px}
+  .tkb-tab{flex:1;border:1px solid var(--line);background:#fff;border-radius:10px;padding:9px 4px;font:inherit;font-size:.8rem;font-weight:700;cursor:pointer;color:var(--ink)}
+  .tkb-tab.on{background:var(--brand);color:#fff;border-color:var(--brand)}
+  .tkb-col{display:none}.tkb-col.show{display:block}.tkb-colh{display:none}
+  @container (min-width:760px){ .tkb-tabs{display:none} .tkb-cols{display:grid;grid-template-columns:1.25fr 1fr 1fr;gap:12px;align-items:start}
+    .tkb-col{display:block;background:#eceef5;border-radius:14px;padding:9px;min-height:120px}
+    .tkb-colh{display:flex;align-items:center;font-weight:800;font-size:.88rem;padding:3px 5px 9px}.tkb-colh span{margin-left:auto;background:#fff;border-radius:99px;padding:1px 9px;font-size:.76rem} }
+  .tkb-card{background:#fff;border:1px solid var(--line);border-left:4px solid var(--c);border-radius:11px;padding:10px 11px 10px 12px;margin-bottom:8px;box-shadow:var(--sh)}
+  .tkb-tag{font-size:.68rem;font-weight:800;color:var(--c);background:color-mix(in srgb,var(--c) 11%,#fff);border-radius:6px;padding:2px 7px}
+  .tkb-pre{font-size:.7rem;color:var(--muted);font-weight:700;margin-left:5px}
+  .tkb-ttl{font-size:.9rem;font-weight:600;line-height:1.35;margin-top:5px}
+  .tkb-acts{display:flex;gap:6px;margin-top:9px}.tkb-acts .btn{flex:1;justify-content:center;min-width:0;padding:8px 6px;font-size:.78rem;white-space:nowrap}
+  .tkb-no{background:#fff!important;color:#b91c1c!important;border:1px solid #fecaca!important}
+  .tkb-note{font-size:.8rem;margin-top:7px;padding:6px 8px;border-radius:8px}.tkb-note.ok{background:#f0fdf4;color:#15803d}.tkb-note.bad{background:#fef2f2;color:#991b1b}
+  .tkb-undo{background:none;border:0;color:var(--muted);font:inherit;font-size:.75rem;cursor:pointer;padding:5px 0 0;text-decoration:underline}
+  .tkb-empty{color:var(--muted);font-size:.82rem;text-align:center;padding:22px 8px;border:2px dashed #d6d9e5;border-radius:11px}
+  .tkb-ask textarea{margin-top:8px;font-size:.85rem}.tkb-ask input[type=file]{margin-top:6px;font-size:.72rem;padding:7px}
 
   /* attendance */
   .att-status{display:flex;align-items:center;gap:14px;padding:16px 18px;border-radius:16px;margin-bottom:14px;border:1px solid var(--line);background:#f7f8fa}
@@ -2764,7 +2793,7 @@ function huddleHTML(){
   return `<div class="main-inner">
     <div class="page-title">Daily Huddle</div>
     <div class="page-sub">Har kaam pe Done ya Nahi hua lagao — bas itna.${admin?' Neeche team ka haal.':''}</div>
-    <div class="hud-wrap">
+    <div class="hud-wrap${hud.editing?'':admin?' hb':' hb1'}">   <!-- admin: board + team panel; baaki: board poori chaudai -->
       <div class="hud-left">${formCard}</div>
       <div>${admin ? board : mineList}</div>
     </div>
@@ -2800,6 +2829,20 @@ function tkMine(all,me,d){ const k=String(me||'').toLowerCase(); return _tkSort(
 const TK_GROUPS=[['daily','🔁 Roz ke kaam'],['weekly','📅 Is hafte ke kaam'],['monthly','🗓 Is mahine ke kaam'],['other','🙋 Baaki kaam']];
 function tkGroups(list){ const k=t=>t.type==='routine'&&TK_FREQ[t.freq]?t.freq:'other';
   return TK_GROUPS.map(([g,l])=>({k:g,l,items:list.map((t,i)=>k(t)===g?i:-1).filter(i=>i>=0)})).filter(x=>x.items.length); }
+// Huddle Board: list ke index → khane. st = tkDayStatus list. f = 'all' ya tkGroups wali key (daily/weekly/monthly/other)
+function tkBoardCols(list,st,f){ const k=t=>t.type==='routine'&&TK_FREQ[t.freq]?t.freq:'other', out={todo:[],done:[],no:[],counts:{all:list.length,daily:0,weekly:0,monthly:0,other:0}};
+  list.forEach((t,i)=>{ out.counts[k(t)]++; if(f!=='all'&&k(t)!==f) return; const s=(st[i]||{}).st; (s==='done'?out.done:s==='notdone'?out.no:out.todo).push(i); });
+  const R={daily:0,weekly:1,monthly:2,other:3}, by=(x,y)=>R[k(list[x])]-R[k(list[y])]||x-y;
+  [out.todo,out.done,out.no].forEach(a=>a.sort(by)); return out; }
+// "AI KRA 1 · AI kahan use ... (Roz)" → chhota label + kaam (frequency tag alag dikhta hai)
+function tkSplitTitle(title){ const s=String(title||'').replace(/\s*\((Roz|Weekly|Monthly)\)$/,''), i=s.indexOf(' · ');
+  return i>0&&i<=32?{pre:s.slice(0,i),rest:s.slice(i+3)}:{pre:'',rest:s}; }
+// aaj ka Done / Nahi hua wapas (galti se laga). TK_DEL = Firestore me field hatao
+const TK_DEL='__tk_del__';
+function tkUndoPatch(t,d,st){
+  if(st==='notdone') return {['miss.'+d]:TK_DEL};
+  if(t.type==='routine') return {['done.'+tkPeriod(t.freq,d)]:TK_DEL};
+  return {status:'open',doneDate:'',proof:'',proofUrl:''}; }
 function tkGroupHTML(list,row){ return tkGroups(list).map(g=>`<details open style="margin-top:10px"><summary style="cursor:pointer;font-weight:700;font-size:.88rem;padding:4px 0">${g.l} (${g.items.length})</summary>${g.items.map(i=>row(list[i],i)).join('')}</details>`).join(''); }
 const _tkNorm=s=>String(s||'').toLowerCase().replace(/[^a-z0-9ऀ-ॿ]+/g,' ').trim();
 // ── Huddle = tasks ka roz ka view: aaj ka haal ek task pe ──
@@ -2939,7 +2982,15 @@ async function tkLoad(force){
 function _tkShow(){ if(route.view==='tasks'||route.view==='huddle'||route.view==='board') render(); }
 // server pe jo update() gaya wahi memory wale kaam pe ('done.2026-12-21' jaisa path = andar ka field)
 function _tkLocal(id,patch){ const t=tk.all.find(x=>x.id===id); if(!t) return;
-  Object.keys(patch).forEach(p=>{ const i=p.indexOf('.'); if(i<0) t[p]=patch[p]; else { const f=p.slice(0,i); t[f]={...t[f],[p.slice(i+1)]:patch[p]}; } }); }
+  Object.keys(patch).forEach(p=>{ const v=patch[p], i=p.indexOf('.');
+    if(i<0){ if(v===TK_DEL) delete t[p]; else t[p]=v; return; }
+    const f=p.slice(0,i), o={...t[f]}; if(v===TK_DEL) delete o[p.slice(i+1)]; else o[p.slice(i+1)]=v; t[f]=o; }); }
+const _tkFs=patch=>{ const o={}; Object.keys(patch).forEach(k=>o[k]=patch[k]===TK_DEL?firebase.firestore.FieldValue.delete():patch[k]); return o; };
+async function tkUndo(id){ const t=tk.all.find(x=>x.id===id), d=today(); if(!t||tk.busy) return; const s=tkDayStatus(t,d).st;
+  if(!s||!confirm(s==='done'?'Ye kaam wapas "Karna hai" me daal dein? (Done hat jayega)':'"Nahi hua" hata dein?')) return;
+  const p=tkUndoPatch(t,d,s); tk.busy=true;
+  try{ await db.collection('tasks').doc(id).update(_tkFs(p)); _tkLocal(id,p); tk.busy=false; toast('Wapas ho gaya'); _tkShow(); hudMirror(); }
+  catch(e){ tk.busy=false; alert(_tkErr(e)); } }
 function tkCard(t,d,showOwner){
   const em=((user&&user.email)||'').toLowerCase(), late=!!t.due&&t.type!=='routine'&&_tkDiff(d,t.due)<0;
   const meta=[TK_TYPE[t.type]+(t.type==='routine'?' · '+(TK_FREQ[t.freq]||''):''), t.type==='assigned'&&t.by?'diya: '+t.by:'', showOwner?'👤 '+t.owner:''].filter(Boolean).join(' · ');
@@ -3060,7 +3111,7 @@ async function tkDoneSave(id){
   try{
     const u=hasFile?await uploadFile('tk_file'):'', url=/^https?:/.test(u||'')?u:'';
     const p=tkDonePatch(t,today(),proof,url,_tkMe()); await db.collection('tasks').doc(id).update(p); _tkLocal(id,p); tkLogWork(t,proof,url);
-    toast('Done ✓'); const m=document.querySelector('.modal-bg'); if(m) m.remove();
+    toast('Done ✓'); const m=document.querySelector('.modal-bg'); if(m) m.remove(); if(typeof hud!=='undefined') hud.ask=null;
     tk.busy=false; _tkShow(); if(t.ownerKey===_tkMe().toLowerCase()) hudMirror();
   }catch(e){ tk.busy=false; alert(_tkErr(e)); }
 }
@@ -3096,29 +3147,44 @@ async function tkSheetSync(){
   tk.busy=false;
 }
 // ── Huddle (tasks se): subah plan = list + likhi lines Self task; shaam = har kaam pe Done+proof ya Nahi hua+wajah ──
+const TKB_F=[['all','Sab'],['daily','Roz'],['weekly','Is hafte'],['monthly','Is mahine'],['other','Baaki']];
+const TKB_C={daily:'#2563eb',weekly:'#7c3aed',monthly:'#d97706',other:'#0d9488'};
+function hudAsk(id,k){ hud.ask={id,k}; render(); setTimeout(()=>{ const e=document.getElementById(k==='done'?'tk_proof':'tk_miss'); if(e) e.focus(); },30); }
 function hudTaskCard(issHTML,myName){
   const d=today(), list=(tk.loaded&&myName)?tkDayList(tk.all,myName,d):[], st=list.map(t=>tkDayStatus(t,d));
   const done=st.filter(x=>x.st==='done').length, miss=st.filter(x=>x.st==='notdone').length, open=list.length-done-miss;
   const seen=hud.mine.some(x=>x.date===d), fixedName=!!NAME_BY_EMAIL[((user&&user.email)||'').toLowerCase()];
-  const row=(t,i)=>{ const s=st[i];
-    return `<div class="hr-row"><div class="hr-top" style="align-items:flex-start">
-      <div class="grow" style="min-width:0"><div style="font-size:.9rem;font-weight:600">${esc(t.title)}</div>
-        <div class="tiny">${esc(TK_TYPE[t.type]+(t.type==='routine'?' · '+(TK_FREQ[t.freq]||''):' · '+tkDueLine(t,d)))}</div>
-        ${s.st==='done'&&s.proof?`<div class="tiny">📊 ${esc(s.proof)}</div>`:''}${s.st==='notdone'?`<div class="tiny" style="color:#b91c1c">✕ ${esc(s.rm)}</div>`:''}</div>
-      ${s.st==='done'?hudStBadge('done'):`<span style="display:flex;gap:6px;flex:none">
-        <button class="btn sm" onclick="tkDoneOpen('${esc(t.id)}')">Done</button>
-        <button class="btn ghost sm" onclick="tkMissOpen('${esc(t.id)}')">${s.st==='notdone'?'✎':'Nahi hua'}</button></span>`}
-    </div></div>`; };
-  const body=!tk.loaded ? `<div class="tiny" style="margin-top:12px;${tk.err?'color:#b91c1c':''}">${esc(tk.err||'Load ho raha…')}</div>`
-    : list.length ? tkGroupHTML(list,row)
-    : `<div class="tiny" style="margin:12px 0 4px">Aaj ke liye list me koi kaam nahi — neeche likho.</div>`;
-  return `<div class="card" style="padding:16px">
+  const f=hud.f||'all', col=hud.col||'todo', B=tkBoardCols(list,st,f), ask=hud.ask;
+  const card=i=>{ const t=list[i], s=st[i], g=t.type==='routine'&&TK_FREQ[t.freq]?t.freq:'other', sp=tkSplitTitle(t.title), id=esc(t.id);
+    const tag=g==='other'?(t.type==='assigned'?'📌 Diya gaya':'🙋 Khud ka'):TKB_F.find(x=>x[0]===g)[1];
+    let h=`<div><span class="tkb-tag">${tag}</span>${sp.pre?`<span class="tkb-pre">${esc(sp.pre)}</span>`:''}</div><div class="tkb-ttl">${esc(sp.rest)}</div>
+      ${g==='other'?`<div class="tiny" style="margin-top:3px">${esc(tkDueLine(t,d))}</div>`:''}`;
+    if(ask&&ask.id===t.id) h+=ask.k==='done'
+      ? `<div class="tkb-ask"><textarea id="tk_proof" rows="2" placeholder="Kya kiya? (jaise: 20 call kiye, 3 visit fix)"></textarea><input id="tk_file" type="file">
+          <div class="tkb-acts"><button class="btn ghost sm" onclick="hud.ask=null;render()">Ruko</button><button class="btn sm" onclick="tkDoneSave('${id}')">${IC.check} Done save</button></div></div>`
+      : `<div class="tkb-ask"><textarea id="tk_miss" rows="2" placeholder="Kyun nahi hua? (zaroori)">${esc(s.rm)}</textarea>
+          <div class="tkb-acts"><button class="btn ghost sm" onclick="hud.ask=null;render()">Ruko</button><button class="btn sm tkb-no" onclick="tkMissSave('${id}')">✕ Save</button></div></div>`;
+    else if(s.st==='done') h+=`<div class="tkb-note ok">📊 ${esc(s.proof||'Done')}${s.proofUrl?` · <a href="${esc(s.proofUrl)}" target="_blank" style="color:inherit">file</a>`:''}</div><button class="tkb-undo" onclick="tkUndo('${id}')">Galti se laga? Wapas karo</button>`;
+    else if(s.st==='notdone') h+=`<div class="tkb-note bad">✕ ${esc(s.rm)}</div><div class="tkb-acts"><button class="btn sm" onclick="hudAsk('${id}','done')">${IC.check} Ho gaya</button><button class="btn ghost sm" onclick="hudAsk('${id}','no')">✎ Wajah</button></div><button class="tkb-undo" onclick="tkUndo('${id}')">Nahi hua hatao</button>`;
+    else h+=`<div class="tkb-acts"><button class="btn sm" onclick="hudAsk('${id}','done')">${IC.check} Done</button><button class="btn sm tkb-no" onclick="hudAsk('${id}','no')">✕ Nahi hua</button></div>`;
+    return `<div class="tkb-card" style="--c:${TKB_C[g]}">${h}</div>`; };
+  const COLS=[['todo','📋 Karna hai',B.todo,'🎉 Sab kaam pe status lag gaya'],['done','✅ Ho gaya',B.done,'Done kiya kaam yahan aayega'],['no','✕ Nahi hua',B.no,'Jo nahi hua, wajah ke saath yahan']];
+  const pc=n=>list.length?n/list.length*100:0;
+  const board=!tk.loaded ? `<div class="tiny" style="margin-top:12px;${tk.err?'color:#b91c1c':''}">${esc(tk.err||'Load ho raha…')}</div>`
+    : !list.length ? `<div class="tiny" style="margin:12px 0 4px">Aaj ke liye list me koi kaam nahi — neeche likho.</div>`
+    : `<div class="tkb-prog"><div><div class="tkb-big">${done}<small>/${list.length}</small></div><div class="tiny">ho gaye</div></div>
+        <div style="flex:1;min-width:0"><div class="tkb-track"><i style="width:${pc(done)}%;background:#15803d"></i><i style="width:${pc(miss)}%;background:#dc2626"></i></div>
+          <div class="tkb-leg"><span><i class="tkb-dot" style="background:#15803d"></i><b>${done}</b> ho gaye</span><span><i class="tkb-dot" style="background:#dc2626"></i><b>${miss}</b> nahi hua</span><span><i class="tkb-dot" style="background:#cbd0dd"></i><b>${open}</b> baaki${open?' — shaam 6 baje tak lagao':' ✅'}</span></div></div></div>
+      <div class="tkb-chips">${TKB_F.filter(([k])=>k==='all'||B.counts[k]).map(([k,l])=>`<button class="tkb-chip ${f===k?'on':''}" onclick="hud.f='${k}';render()">${l}<span>${B.counts[k]}</span></button>`).join('')}</div>
+      <div class="tkb-tabs">${COLS.map(([k,l,ix])=>`<button class="tkb-tab ${col===k?'on':''}" onclick="hud.col='${k}';render()">${l} (${ix.length})</button>`).join('')}</div>
+      <div class="tkb-cols">${COLS.map(([k,l,ix,em])=>`<div class="tkb-col ${col===k?'show':''}"><div class="tkb-colh">${l}<span>${ix.length}</span></div>
+        ${ix.length?ix.map(card).join(''):`<div class="tkb-empty">${em}</div>`}</div>`).join('')}</div>`;
+  return `<div class="card tkb" style="padding:16px">
     <div class="row" style="justify-content:space-between;align-items:center;gap:8px">
       <b>Aaj ka kaam · ${fmtDate(d)}</b>
       ${fixedName?'':`<button class="btn ghost sm" onclick="hudPickName()">${myName?esc(myName):'Naam chuno'}</button>`}</div>
-    ${list.length?`<div class="tiny" style="margin-top:8px;font-weight:700">${done}/${list.length} ho gaye${miss?' · '+miss+' nahi hua':''} · ${open?`<span style="color:#b45309">${open} pe Done ya Nahi hua lagana baaki</span>`:'✅ aaj ki report poori'}</div>`:''}
-    ${body}
-    ${tk.loaded&&list.length&&!seen?`<button class="btn wide" style="margin-top:10px;background:#0f766e" onclick="hudPlanOk()">👍 Aaj ki list dekh li</button>
+    ${board}
+    ${tk.loaded&&list.length&&!seen?`<button class="btn wide" style="margin-top:12px;background:#0f766e" onclick="hudPlanOk()">👍 Aaj ki list dekh li</button>
       <div class="tiny" style="margin-top:4px">Subah ${BOARD_PLAN_BY} baje tak dabao — Plan ka point isi se milta hai (koi kaam Done karne se bhi mil jaata hai).</div>`:''}
     ${plHudHTML(list)}
     <div class="hp-row" style="margin-top:14px"><span class="n">+</span><input id="hx_new" placeholder="Aur kaam likho (aaj)" onkeydown="if(event.key==='Enter'){event.preventDefault();hudAddExtra()}">
@@ -3179,7 +3245,7 @@ function tkMissOpen(id){ const t=tk.all.find(x=>x.id===id); if(!t) return; const
 }
 async function tkMissSave(id){ const t=tk.all.find(x=>x.id===id); if(!t||tk.busy) return;
   try{ const p=tkMissPatch(t,today(),val('tk_miss'),_tkMe()); tk.busy=true;
-    await db.collection('tasks').doc(id).update(p); _tkLocal(id,p); toast('Save ✓');
+    await db.collection('tasks').doc(id).update(p); _tkLocal(id,p); if(typeof hud!=='undefined') hud.ask=null; toast('Save ✓');
     const m=document.querySelector('.modal-bg'); if(m) m.remove(); tk.busy=false; _tkShow(); hudMirror();
   }catch(e){ tk.busy=false; alert(_tkErr(e)); } }
 function tkGroupShare(){ const d=today();
