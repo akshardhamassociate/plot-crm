@@ -385,6 +385,13 @@
   .att-pill{border:1px solid var(--line);background:#fff;border-radius:999px;padding:5px 11px;font:inherit;font-size:.76rem;font-weight:700;color:var(--ink);margin:0 5px 5px 0;cursor:pointer}
   .att-pill.on{background:#eef0ff;border-color:#c7d2fe;color:#4338ca}
   .att-bar{height:7px;border-radius:4px;background:#eceef3;overflow:hidden} .att-bar i{display:block;height:100%;background:#22c55e}
+  .att-status.brk-on{background:#fffbeb;border-color:#fde68a}.att-status.brk-late{background:#fef2f2;border-color:#fecaca}
+  .brk-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+  .brk-b{border:1px solid var(--line);background:#fff;border-radius:13px;padding:11px 4px;font:inherit;cursor:pointer;text-align:center;color:var(--ink)}
+  .brk-b span{font-size:1.45rem;display:block}.brk-b b{display:block;font-size:.84rem;margin-top:2px}.brk-b i{font-style:normal;font-size:.68rem;color:var(--muted)}
+  .brk-b.on{border-color:var(--brand);background:#eef2ff}
+  .brk-ask{margin-top:10px;padding:12px;border-radius:12px;background:#f8fafc;border:1px solid var(--line)}.brk-ask label{font-size:.8rem;font-weight:700;display:block;margin-bottom:6px}
+  .vs-chips{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 12px}.vs-chips .on{background:var(--ink);color:#fff;border-color:var(--ink)}
   .att-gt{font-size:.7rem;font-weight:800;text-transform:uppercase;letter-spacing:.05em;margin:12px 0 6px}
   .att-gt.ok{color:#15803d}.att-gt.wait{color:var(--muted)}.att-gt.warn{color:#b45309}.att-gt.abs{color:#b91c1c}.att-gt.leave{color:#0369a1}
   .att-chip{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);background:#fff;border-radius:999px;padding:3px 10px 3px 3px;margin:0 5px 6px 0;font:inherit;font-size:.8rem;font-weight:600;color:var(--ink);cursor:pointer}
@@ -3265,6 +3272,49 @@ function tkGroupShare(){ const d=today();
   window.open('https://wa.me/?text='+encodeURIComponent(tkGroupText(tk.all.filter(t=>tkIsPending(t,d)),d)),'_blank'); }
 // ── /TASKS ──
 
+// ── BREAK ──  Attendance break: Lunch / Site Visit / Custom. Sirf pure niyam — app aur brk-reminder.js (server) dono yahi chalate hain.
+const BRK = { lunch:{e:'🍱',l:'Lunch',hi:'लंच'}, visit:{e:'🏘️',l:'Site Visit',hi:'साइट विज़िट'}, custom:{e:'🚶',l:'Break',hi:'ब्रेक'} };
+const BRK_LUNCH_MIN = 60, BRK_MAX_MIN = 600, BRK_EOD = '19:00', BRK_ASK_FROM = '10:00', BRK_ASK_TILL = '18:30';
+const VISIT_RES = ['Deal pakki','Soch rahe hain','Dobara aayenge','Mana kar diya'];
+const _brkM = t => { const p=String(t||'').split(':'); return p.length<2?NaN:(+p[0])*60+(+p[1]); };
+const _brkT = m => String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0');
+function brkFmt(t){ const m=_brkM(t); if(isNaN(m)) return ''; const h=Math.floor(m/60)%24; return (h%12||12)+':'+String(m%60).padStart(2,'0')+(h>=12?' PM':' AM'); }
+// break shuru: lunch = abhi + 1 ghanta; baaki me aadmi wapsi ka time deta hai
+function brkStart(k,now,ret){
+  if(!BRK[k]) return {err:'Break ka type galat'};
+  const n=_brkM(now), to=k==='lunch'?n+BRK_LUNCH_MIN:_brkM(ret);
+  if(isNaN(to)||to<=n) return {err:'Wapas aane ka time abhi ke baad ka daalo'};
+  if(to-n>BRK_MAX_MIN||to>=24*60) return {err:'Itna lamba break nahi — 10 ghante ke andar ka time daalo'};
+  return {k,from:now,to:_brkT(to)};
+}
+// break band — how: office (location se) | punchout | eod (7 baje tak wapas nahi aaye)
+function brkClose(b,at,how,x){
+  const eod=how==='eod', e={k:b.k,from:b.from,to:b.to,back:eod?'':at,over:eod?0:Math.max(0,_brkM(at)-_brkM(b.to)),how};
+  if(eod) e.noReturn=true;
+  if(x){ e.who=x.who||''; e.res=x.res||''; if(x.note) e.note=x.note; }
+  return e;
+}
+// abhi ka haal (admin + member): brk = chal raha, over = time se upar, noret = break ke baad wapas nahi aaye
+function brkLive(rec,now){
+  const b=rec&&rec.brk;
+  if(b){ const left=_brkM(b.to)-_brkM(now); return {k:left<0?'over':'brk',b,left,over:left<0?-left:0}; }
+  return {k:(rec&&Array.isArray(rec.breaks)&&rec.breaks.some(x=>x&&x.noReturn))?'noret':''};
+}
+// server (har 15 min): remind = time nikla, ek hi baar; eod = 7 baje ya pichhla din → band
+function brkDue(rec,day,now){
+  const b=rec&&rec.brk; if(!b) return '';
+  if((rec.date&&rec.date<day)||now>=BRK_EOD) return 'eod';
+  return (_brkM(now)>_brkM(b.to)&&!b.reminded)?'remind':'';
+}
+// app khulne par (location mil gayi): close / visitform / nudge (bahar ho par break nahi) / ''
+function brkOnSeen(rec,inOffice,now){
+  if(!rec||!rec.inTime||rec.outTime) return '';
+  if(rec.brk) return inOffice?(rec.brk.k==='visit'?'visitform':'close'):'';
+  return (!inOffice&&now>=BRK_ASK_FROM&&now<=BRK_ASK_TILL)?'nudge':'';
+}
+function brkVisitErr(x){ if(!x||!String(x.who||'').trim()) return 'Kisko visit karayi — naam likho'; if(!VISIT_RES.includes(x.res)) return 'Kya hua — ek chuno'; return ''; }
+function brkWaText(name,b){ return 'नमस्ते '+name+' 🙏\nआपका '+((BRK[b.k]||BRK.custom).hi)+' '+brkFmt(b.to)+' तक था। ऑफिस पहुँचकर Plot CRM ऐप खोलें — ब्रेक अपने आप बंद हो जाएगा।'; }
+// ── /BREAK ──
 // ── ATTENDANCE ────────────────────────────────────────────────────────────────
 const OFFICES = [ {id:'kota',name:'Kota'}, {id:'jhalawar',name:'Jhalawar'}, {id:'khanpur',name:'Khanpur'}, {id:'sarola',name:'Sarola'} ];   // Sarola = Tejas Vihar project office
 const OFFICE_STAFF = {   // kaun employee kis office me (attendance roster). Punch-in kisi bhi office se ho sakta hai — ye sirf board ka group hai.
@@ -3581,7 +3631,7 @@ async function attLoad(){
     if(!Object.keys(att.offices).length) await attLoadOffices();
     if(mine){
       const d=await db.collection('attendance').doc(attId(today(),mine)).get();
-      att.mineToday=d.exists?{id:d.id,...d.data()}:null;
+      att.mineToday=d.exists?{id:d.id,...d.data()}:null; if(att.mineToday&&att.mineToday.brk) setTimeout(()=>attSeen(true),300);
       const s=await db.collection('attendance').where('nameKey','==',mine).get();
       att.mine=s.docs.map(x=>({id:x.id,...x.data()})).sort((a,b)=>(b.date||'').localeCompare(a.date||''));
     }
@@ -3651,9 +3701,101 @@ function _attLogFail(name,best,acc,why){
 async function attPunchOut(){
   const name=hudMyName(); if(!name){ alert('Pehle naam chuno'); return; }
   if(!att.mineToday||!att.mineToday.inTime){ alert('Pehle Punch-in karo'); return; }
-  try{ await db.collection('attendance').doc(attId(today(),name)).set({ outTime:istTime() },{merge:true});
+  const b=att.mineToday.brk; if(b&&b.k==='visit'){ alert('Pehle Site Visit ka haal bharo, phir Punch Out'); return attVisitForm('punchout'); }
+  const close=b?{brk:null,brkOpen:false,breaks:firebase.firestore.FieldValue.arrayUnion(brkClose(b,istTime(),'punchout'))}:{};
+  try{ await db.collection('attendance').doc(attId(today(),name)).set({ outTime:istTime(), ...close },{merge:true});
     toast('Punch-out ✓ '+istTime()); attLoad(); }catch(e){ alert(e.message); }
 }
+
+// ── Break (app): shuru / band, aur app khulne par location dekh ke apne aap band / "bahar ho, break lagao" ──
+function _attBrkPickerHTML(){ const p=att.brkPick, sub={lunch:'1 ghanta',visit:'customer ke saath',custom:'koi aur kaam'};
+  return `<div class="brk-grid">${Object.keys(BRK).map(k=>`<button class="brk-b ${p===k?'on':''}" onclick="attBrkPick('${k}')"><span>${BRK[k].e}</span><b>${k==='custom'?'Custom':BRK[k].l}</b><i>${sub[k]}</i></button>`).join('')}</div>
+    ${p&&p!=='lunch'?`<div class="brk-ask"><label>Kitne baje wapas aaoge? <span class="tiny" style="font-weight:400">(jaane ka time ${brkFmt(istTime())} apne aap)</span></label>
+      <input type="time" id="brk_ret" value="${esc(att.brkRet||'')}">
+      <div class="row" style="gap:8px;margin-top:8px"><button class="btn ghost grow" onclick="att.brkPick=null;_attBrkRedraw()">Ruko</button>
+        <button class="btn grow" onclick="attBrkGo(att.brkPick,document.getElementById('brk_ret').value)">${BRK[p].e} Break shuru</button></div></div>`:''}`; }
+function _attBrkRedraw(){ const m=document.querySelector('.modal-bg #brk_pick'); if(m) m.innerHTML=_attBrkPickerHTML(); else render(); }
+function attBrkPick(k){ if(k==='lunch') return attBrkGo('lunch');
+  att.brkPick=k; att.brkRet=_brkT(Math.min(_brkM(istTime())+(k==='visit'?120:60),23*60+59)); _attBrkRedraw(); }
+async function attBrkGo(k,ret){
+  const r=att.mineToday;
+  if(!r||!r.inTime){ alert('Pehle Punch In karo'); return; } if(r.outTime){ alert('Aaj Punch Out ho chuka hai'); return; }
+  if(r.brk){ alert('Ek break pehle se chal raha hai'); return; }
+  const b=brkStart(k,istTime(),ret); if(b.err){ alert(b.err); return; }
+  try{ await db.collection('attendance').doc(r.id).set({brk:b,brkOpen:true},{merge:true});
+    r.brk=b; r.brkOpen=true; att.brkPick=null; const m=document.querySelector('.modal-bg'); if(m) m.remove();
+    toast(BRK[k].e+' '+BRK[k].l+' shuru — '+brkFmt(b.to)+' tak wapas'); render(); }
+  catch(e){ alert('Break save nahi hua: '+e.message); }
+}
+// local patch — poori list dobara nahi padhte (Firestore quota)
+async function attBrkEnd(how,x){
+  const r=att.mineToday; if(!r||!r.brk) return; const e=brkClose(r.brk,istTime(),how,x);
+  await db.collection('attendance').doc(r.id).set({brk:null,brkOpen:false,breaks:firebase.firestore.FieldValue.arrayUnion(e)},{merge:true});
+  r.brk=null; r.brkOpen=false; r.breaks=(r.breaks||[]).concat(e);
+  toast((how==='office'?'📍 Office pahunch gaye — ':'')+BRK[e.k].l+' khatam '+brkFmt(e.back)+(e.over?' ('+e.over+' min late)':''));
+}
+function attVisitForm(how){ att.vsHow=how||'office'; att.vsRes='';
+  modal(`<h2>🏘️ Site Visit ka haal</h2><div class="msub">Visit band karne se pehle bharo — ye Sir ki report me jaata hai.</div>
+    <div class="field"><label>Kisko visit karayi?</label><input id="vs_who" placeholder="jaise: Sharma ji (Vinayak Residency)"></div>
+    <label style="font-size:.8rem;font-weight:700">Kya hua?</label>
+    <div class="vs-chips">${VISIT_RES.map(x=>`<button class="tkb-chip" onclick="this.parentNode.querySelectorAll('button').forEach(b=>b.classList.remove('on'));this.classList.add('on');att.vsRes='${x}'">${x}</button>`).join('')}</div>
+    <div class="field"><label>Kuch aur? (optional)</label><textarea id="vs_note" rows="2" placeholder="jaise: budget 12 lakh, corner plot chahiye"></textarea></div>
+    <button class="btn wide" onclick="attVisitSave()">✓ Visit band karo</button>`); }
+async function attVisitSave(){
+  const x={who:val('vs_who'),res:att.vsRes||'',note:val('vs_note')}, err=brkVisitErr(x); if(err){ alert(err); return; }
+  try{ await attBrkEnd(att.vsHow,x); const m=document.querySelector('.modal-bg'); if(m) m.remove(); render(); }
+  catch(e){ alert('Save nahi hua: '+e.message); }
+}
+// true = office me, false = saaf bahar, null = pata nahi (GPS nahi / andaaze wali)
+async function _attWhere(loud){
+  if(!Object.keys(att.offices).length) await attLoadOffices();
+  const T=OFFICES.map(o=>att.offices[o.id]).filter(c=>c&&c.lat!=null); if(!T.length) return null;
+  let c; try{ c=loud?await getBestPos(40):await getPos(); }catch(e){ if(loud) alert('Location error: '+e.message); return null; }
+  const acc=Math.round(c.accuracy||9999), d=Math.min(...T.map(t=>distM(c.latitude,c.longitude,t.lat,t.lng))), v=attCheckRange(d,acc,!!c.approxOnly);
+  if(v.ok) return true; if(v.why==='coarse'){ if(loud) alert('Phone sirf andaaze wali location de raha hai.\n\n'+PRECISE_HELP); return null; } return false;
+}
+async function attBack(){
+  const r=att.mineToday; if(!r||!r.brk) return; toast('📍 Location dekh rahe hain…');
+  const w=await _attWhere(true); if(w==null) return;
+  if(!w){ alert('Aap abhi office me nahi dikh rahe. Office pahunch kar dabao.'); return; }
+  if(r.brk.k==='visit') return attVisitForm('office');
+  try{ await attBrkEnd('office'); render(); }catch(e){ alert(e.message); }
+}
+function attNudge(){ att.brkPick=null;
+  modal(`<h2>📍 Aap office se bahar ho</h2><div class="msub">Bina break ke bahar rehna report me laal ginta hai. Abhi break lagao:</div><div id="brk_pick">${_attBrkPickerHTML()}</div>`); }
+// app khulne / wapas aane par — break chal raha ho to har baar, warna 10 min me ek baar (GPS + battery bachao)
+let _attSeenAt=0;
+async function attSeen(force){
+  const name=hudMyName(); if(!user||!name||isSunday(today())||isHoliday(today())) return;
+  const open=att.mineToday&&att.mineToday.date===today()&&att.mineToday.brk;
+  if(!force&&Date.now()-_attSeenAt<(open?60e3:10*60e3)) return; _attSeenAt=Date.now();
+  try{
+    let r=att.mineToday;
+    if(!r||r.date!==today()){ const d=await db.collection('attendance').doc(attId(today(),name)).get(); r=d.exists?{id:d.id,...d.data()}:null; att.mineToday=r; }
+    const now=istTime(); if(!r||!r.inTime||r.outTime||(!r.brk&&(now<BRK_ASK_FROM||now>BRK_ASK_TILL))) return;
+    const w=await _attWhere(false); if(w==null) return;
+    const act=brkOnSeen(r,w,now), busy=document.querySelector('.modal-bg');
+    if(act==='close'){ await attBrkEnd('office'); render(); }
+    else if(act==='visitform'&&!busy) attVisitForm('office');
+    else if(act==='nudge'&&!busy) attNudge();
+  }catch(_){}
+}
+function attBrkHTML(r){
+  if(!r||!r.inTime) return ''; const L=brkLive(r,istTime()), log=Array.isArray(r.breaks)?r.breaks:[]; let h='';
+  if(r.brk){ const b=r.brk, late=L.k==='over', K=BRK[b.k]||BRK.custom;
+    h=`<div class="att-status ${late?'brk-late':'brk-on'}" style="margin-top:12px"><div class="att-ic" style="background:${late?'#dc2626':'#d97706'};font-size:1.3rem">${K.e}</div>
+        <div class="grow"><div class="att-big">${K.l} par${late?' — '+L.over+' min late':''}</div><div class="tiny">${brkFmt(b.from)} se · <b>${brkFmt(b.to)}</b> tak wapas${late?'':' · '+L.left+' min baaki'}</div></div></div>
+      <button class="btn ghost wide" onclick="attBack()">📍 Wapas aa gaya</button>
+      <div class="tiny" style="margin-top:6px">Office pahunch kar app khologe to break apne aap band ho jayega.</div>`; }
+  else if(!r.outTime) h=`<div class="sec" style="margin:14px 0 8px">Bahar ja rahe ho? Break lagao</div><div id="brk_pick">${_attBrkPickerHTML()}</div>`;
+  if(log.length) h+=`<div class="sec" style="margin:14px 0 8px">Aaj ke break</div>`+log.map(e=>{ const K=BRK[e.k]||BRK.custom;
+    return `<div class="att-row"><span style="font-size:1.15rem">${K.e}</span><div class="grow" style="min-width:0"><b>${K.l}</b>${e.who?` <span class="tiny">· ${esc(e.who)} · ${esc(e.res)}</span>`:''}
+      ${e.noReturn?'<div class="tiny" style="color:#b91c1c;font-weight:700">Wapas nahi aaye</div>':e.over?`<div class="tiny" style="color:#b91c1c;font-weight:700">${e.over} min late</div>`:''}</div>
+      <span class="att-time">${brkFmt(e.from)} – ${e.back?brkFmt(e.back):'?'}</span></div>`; }).join('');
+  return h;
+}
+function attBrkWa(name){ const r=att.items.find(a=>(a.nameKey||'')===name.toLowerCase()); if(!r||!r.brk) return;
+  window.open('https://wa.me/'+_waNum(TEAM_PHONES[name]||'')+'?text='+encodeURIComponent(brkWaText(name,r.brk)),'_blank'); }
 
 function attView(){
   const admin=isAdmin();               // office location + holidays — sirf admin
@@ -3688,8 +3830,8 @@ function attView(){
     <div class="page-title">Attendance</div>
     <div class="page-sub">Punch in at the office${viewAll?' · see the whole team below':''}.</div>
     ${viewAll
-      ? `<div class="hud-wrap"><div class="hud-left"><div class="card" style="padding:16px">${status}${punch}</div>${attCalHTML()}</div><div>${attTeamHTML()}${offSection}</div></div>`
-      : `<div style="max-width:600px"><div class="card" style="padding:16px">${status}${punch}</div>${attCalHTML()}${offSection}</div>`}
+      ? `<div class="hud-wrap"><div class="hud-left"><div class="card" style="padding:16px">${status}${punch}${attBrkHTML(rec)}</div>${attCalHTML()}</div><div>${attTeamHTML()}${offSection}</div></div>`
+      : `<div style="max-width:600px"><div class="card" style="padding:16px">${status}${punch}${attBrkHTML(rec)}</div>${attCalHTML()}${offSection}</div>`}
   </div>`;
 }
 // 📅 My attendance — phone jaisa month calendar
@@ -3758,12 +3900,22 @@ function attDayHTML(names,byKey){
   const chip=x=>`<button class="att-chip ${x.s.k}" onclick="openMemberReport('${esc(x.n)}')" title="Last 7 days"><span class="avatar" style="background:${avatarColor(x.n)}">${esc(x.n[0].toUpperCase())}</span>${esc(x.n)}${x.s.t?` <b>${esc(x.s.t)}</b>`:''}</button>`;
   const grp=(title,cls,arr)=>arr.length?`<div class="att-gt ${cls}">${title} · ${arr.length}</div><div>${arr.map(chip).join('')}</div>`:'';
   if(isHoliday(d)||isSunday(d)) return `<div class="card att-banner">${isHoliday(d)?'🎉 Holiday — '+esc(HOLIDAYS[d]):'Sunday — office off'}</div>${g.ok.length?`<div class="card" style="padding:14px;margin-top:10px">${grp('Came in anyway','ok',g.ok)}</div>`:''}`;
-  const here=g.ok.length, total=names.length, lateN=g.ok.filter(x=>x.s.k==='late').length;
+  // break: aaj chal raha / time se upar; kisi bhi din "break ke baad wapas nahi aaye" (laal, sirf ginti — Sir ka faisla)
+  const now=istTime(), isT=d===today(), bk={over:[],noret:[],brk:[]};
+  const inN=g.ok.length; g.ok=g.ok.filter(x=>{ const L=brkLive(byKey[x.n.toLowerCase()],now); if(!L.k||(!isT&&L.k!=='noret')) return true; bk[L.k].push({...x,L}); return false; });
+  const bchip=x=>{ const b=x.L.b, K=b&&(BRK[b.k]||BRK.custom);
+    return `<span style="display:inline-flex;align-items:center;gap:4px;margin:0 5px 6px 0"><button class="att-chip ${x.L.k==='brk'?'late':'abs'}" style="margin:0" onclick="openMemberReport('${esc(x.n)}')"><span class="avatar" style="background:${avatarColor(x.n)}">${esc(x.n[0].toUpperCase())}</span>${esc(x.n)}
+      <b style="color:${x.L.k==='brk'?'#b45309':'#b91c1c'}">${b?K.e+' '+brkFmt(b.to)+' tak'+(x.L.over?' · '+x.L.over+' min upar':''):'wapas nahi aaye'}</b></button>${x.L.k==='over'?`<button class="btn sm" style="background:#22c55e;padding:5px 8px" title="WhatsApp yaad-dihani" onclick="attBrkWa('${esc(x.n)}')">${IC.wa}</button>`:''}</span>`; };
+  const bgrp=(title,cls,arr)=>arr.length?`<div class="att-gt ${cls}">${title} · ${arr.length}</div><div>${arr.map(bchip).join('')}</div>`:'';
+  const here=inN, total=names.length, lateN=g.ok.concat(bk.over,bk.noret,bk.brk).filter(x=>x.s.k==='late').length;
   const warn=g.wait.length&&g.wait[0].s.warn;
-  const parts=[here+' in', lateN+' late', g.wait.length?g.wait.length+' not in yet':'', g.abs.length?g.abs.length+' absent':'', g.leave.length?g.leave.length+' on leave':''].filter(Boolean);
+  const parts=[here+' in', lateN+' late', bk.brk.length+bk.over.length?(bk.brk.length+bk.over.length)+' break par':'', bk.over.length?bk.over.length+' break se late':'', g.wait.length?g.wait.length+' not in yet':'', g.abs.length?g.abs.length+' absent':'', g.leave.length?g.leave.length+' on leave':''].filter(Boolean);
   return `<div class="card" style="padding:14px">
       <div class="att-bar"><i style="width:${total?Math.round(here/total*100):0}%"></i></div>
       <div class="tiny" style="margin:6px 0 2px">${parts.join(' · ')}</div>
+      ${bgrp('⏰ Break se late','abs',bk.over)}
+      ${bgrp('Break ke baad wapas nahi aaye','abs',bk.noret)}
+      ${bgrp('Break / visit par','warn',bk.brk)}
       ${grp('In office','ok',g.ok.sort((a,b)=>a.s.t.localeCompare(b.s.t)))}
       ${grp(warn?'Not in yet — late after '+LATE_AFTER:'Not in yet', warn?'warn':'wait', g.wait)}
       ${grp('Absent','abs',g.abs)}
@@ -5543,6 +5695,7 @@ function _onShow(){
   if(!_hiddenAt) return; const long=Date.now()-_hiddenAt>3*3600e3, newDay=_hiddenDay&&_hiddenDay!==today(); _hiddenAt=0;
   if((long||newDay) && !document.querySelector('.modal-bg')){ _reloadWhenOnline(0); return; }
   if(user && !unsub && !isHuddleOnly()) _subLeads();   // connection pehle haar gaya tha → wapas aate hi phir jodo
+  attSeen();   // break band / "bahar ho" — location se
 }
 // Reload tabhi jab net sach me pahunch raha ho — phone jaagte hi turant reload = Android ka "Webpage not available"
 function _reloadWhenOnline(tries){
@@ -5553,6 +5706,7 @@ function _reloadWhenOnline(tries){
     .then(r=>{ clearTimeout(t); if(r&&r.ok) location.reload(); else again(); })
     .catch(()=>{ clearTimeout(t); again(); });
 }
+setInterval(()=>{ if(route.view==='att'&&!document.hidden&&!document.querySelector('.modal-bg')&&!/INPUT|TEXTAREA|SELECT/.test((document.activeElement||{}).tagName||'')) render(); },60e3);
 document.addEventListener('visibilitychange',()=>{ document.hidden?_onHide():_onShow(); });
 document.addEventListener('pause',_onHide); document.addEventListener('resume',_onShow);   // Capacitor (APK) events
 
@@ -5560,7 +5714,7 @@ auth.onAuthStateChanged(u=>{
   if(u && LEFT_EMAILS.includes((u.email||'').toLowerCase())){ alert('Ye account band kar diya gaya hai.'); auth.signOut(); return; }
   user=u;
   if(u){
-    setupBackHandler(); apkCheck(); logAppOpen(); engageLoad();
+    setupBackHandler(); apkCheck(); logAppOpen(); engageLoad(); setTimeout(()=>attSeen(),5000);
     const hv=(location.hash||'').replace('#','').toLowerCase();   // deep-link: #att / #huddle / #board / #wall
     if(isHuddleOnly()){ leads=[]; attLoadOffices();
       if(hv==='att') openAtt(); else if(hv==='wall') openWall(); else if(hv==='tasks') openTasks(); else { route.view='huddle'; render(); Promise.all([hudLoad(),tkLoad()]).then(hudAdopt); }
