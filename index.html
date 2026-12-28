@@ -1452,7 +1452,7 @@ async function _agTool(name,a){
     const ok=await _agConfirm((name==='save_plan'?'📋 Aaj ka plan save karun?':'🌙 Aaj ki report save karun?')
       +(v.patches.length?` (${v.patches.length} kaam update)`:'')+(newT.length?` (${newT.length} naye kaam)`:'')+'\n'+lines+(a.feedback?'\nFeedback: '+a.feedback:'')+(a.score!=null?'\nScore: '+a.score+'/10':''));
     if(!ok) return {cancelled:true,note:'User ne mana kiya — kuch save nahi hua'};
-    for(const p of v.patches){ await db.collection('tasks').doc(p.id).update(p.patch); _tkLocal(p.id,p.patch); if(p.st==='done') tkLogWork(mine.find(t=>t.id===p.id),p.rm,''); }
+    await _agApply(v.patches,mine);
     if(newT.length) await tkAdd(newT.map(title=>({title,type:'self',owner:_ag.name,start:d,due:d})));
     await _agSaveStandup(m, name==='save_report'?{feedback:a.feedback||'',agentScore:(a.score!=null?a.score:'')}:{});
     if(v.patches.length||newT.length){ _tkShow(); hudMirror(); }
@@ -1461,6 +1461,7 @@ async function _agTool(name,a){
     if(w==='lead'&&a.id){ if(m)m.remove(); _ag=null; go('detail',a.id); }
     else if(w==='funnel'){ if(m)m.remove(); _ag=null; openFunnel(); }
     else if(w==='board'){ if(m)m.remove(); _ag=null; openBoard(); }
+    else if({attendance:1,tasks:1,stories:1,wall:1,plate:1}[w]){ if(m)m.remove(); _ag=null; ({attendance:openAtt,tasks:()=>openTasks(),stories:()=>openStories(),wall:openWall,plate:openPlate})[w](); }
     else { if(m)m.remove(); _ag=null; tab(w==='leads'?'list':w); }
     return {ok:true}; }
   if(name==='attendance'){ const d=a.date||today(), who=(a.name||'').trim().toLowerCase();
@@ -1494,8 +1495,49 @@ async function _agTool(name,a){
     let rows=Object.values(by).map(s=>Object.assign(s,{wonValue:inr(s.wonValue)}));
     if(a.name){ const q=a.name.toLowerCase().replace(/\s*ji$/,''); rows=rows.filter(r=>r.owner.toLowerCase().includes(q)); }
     return {members:rows.sort((x,y)=>y.open-x.open).slice(0,15)}; }
+  if(name==='my_tasks'){ const nm=_agWho(a.name); if(!_agCanSee(nm)) return {error:'Doosre member ke kaam sirf admin dekh sakte hain'};
+    if(!tk.loaded) await tkLoad(); if(tk.err) return {error:tk.err};
+    const d=today(), list=tkDayList(tk.all,nm,d), rows=agTaskRows(list,d);
+    return {name:nm, pending:rows.slice(0,20), pendingCount:rows.length, doneToday:list.length-rows.length}; }
+  if(name==='task_update'){ if(!tk.loaded) await tkLoad(); if(tk.err) return {error:tk.err};
+    const d=today(), mine=tkDayList(tk.all,_ag.name,d), v=tkVoiceApply(mine,[{t:a.task||'',st:a.st||'',rm:a.rm||''}],d,_ag.name);
+    if(v.left.length) return {error:'Ye kaam aaj ki list me nahi mila. List: '+agTaskRows(mine,d).map(t=>t.title).join(' | ')};
+    if(v.need.length) return {error:'Done ka proof (kya kiya) ya Nahi hua ki wajah batao: '+v.need.join(', ')};
+    if(!v.patches.length) return {error:'Batao Done hua ya Nahi hua'};
+    const p=v.patches[0];
+    if(!await _agConfirm((p.st==='done'?'✅ Done karun?':'✕ Nahi hua likhun?')+'\n'+p.title+'\n'+(p.st==='done'?'Proof: ':'Wajah: ')+p.rm)) return {cancelled:true,note:'User ne mana kiya — kuch save nahi hua'};
+    await _agApply(v.patches,mine); _tkShow(); hudMirror(); return {ok:true,task:p.title,status:p.st}; }
+  if(name==='break_time'){ const d=today();
+    if(a.action==='who'){ if(!canViewAllHA()) return {error:'Team ka break sirf admin dekh sakte hain'};
+      const rows=(await db.collection('attendance').where('date','==',d).get()).docs.map(x=>x.data()).filter(r=>r.inTime&&!r.outTime);
+      return agBreakWho(rows,istTime()); }
+    if(!att.mineToday||att.mineToday.date!==d){ const x=await db.collection('attendance').doc(attId(d,_ag.name)).get(); att.mineToday=x.exists?{id:x.id,...x.data()}:null; }
+    const r=att.mineToday;
+    if(a.action==='status'){ if(!r||!r.brk) return {onBreak:false,todayBreaks:(r&&r.breaks||[]).length};
+      const L=brkLive(r,istTime()); return {onBreak:true,break:(BRK[r.brk.k]||BRK.custom).l,tak:brkFmt(r.brk.to),minLeft:L.left,minLate:L.over}; }
+    const k=BRK[a.kind]?a.kind:'custom', c=attBrkCheck(k,a.ret||''); if(c.err) return {error:c.err};
+    if(!await _agConfirm(BRK[k].e+' '+BRK[k].l+' shuru karun?\n'+brkFmt(c.b.from)+' se '+brkFmt(c.b.to)+' tak')) return {cancelled:true,note:'User ne mana kiya — break nahi laga'};
+    await attBrkWrite(c.b); if(route.view==='att') render();
+    return {ok:true,break:BRK[k].l,tak:brkFmt(c.b.to),note:'Wapas aakar office me app kholne par break apne aap band hoga'}; }
+  if(name==='my_plate'||name==='plate_update'){
+    if(name==='my_plate'||!plFind(a.id)){ const r=await plApi('plate.list',{scope:'mine',withMe:true});
+      if(plListScope()==='mine'){ pl.me=r.me; pl.tasks=r.tasks; pl.today=r.today; pl.loaded=true; plSave(); }
+      if(name==='my_plate') return {name:r.me&&r.me.name, counts:plCounts(r.tasks), tasks:agPlateRows(r.tasks).slice(0,15)};
+      if(!r.tasks.some(t=>t.id===a.id)) return {error:'My Plate me ye kaam nahi mila — pehle my_plate se id lo'};
+      if(!plFind(a.id)) pl.tasks.push(r.tasks.find(t=>t.id===a.id)); }
+    const t=plFind(a.id), act=a.action, x={};
+    if(!{accept:1,start:1,done:1,objection:1}[act]) return {error:'action = accept / start / done / objection'};
+    if(!(t.myRole==='Owner'||(pl.me&&pl.me.role==='Admin'))) return {error:'Ye kaam aapke naam (Owner) par nahi hai'};
+    if(act==='accept'&&t.status!=='Assigned' || act==='start'&&t.status!=='Accepted' || act==='done'&&!['Accepted','In Progress'].includes(t.status) || act==='objection'&&t.status!=='Assigned')
+      return {error:'Abhi ye kaam "'+t.status+'" hai — '+act+' nahi ho sakta'};
+    if(act==='done'){ if(t.proof&&!a.proof) return {error:'Proof zaroori hai ('+t.proof+') — link poochho, ya photo ke liye app me Done dabana hoga'}; x.proof=a.proof||''; x.actual=a.actual||''; }
+    if(act==='objection'){ if(String(a.reason||'').trim().length<5) return {error:'Objection ki wajah poochho'}; x.reason=a.reason; }
+    if(!await _agConfirm({accept:'👍 Accept karun?',start:'▶ Shuru likhun?',done:'✅ Done karun?',objection:'✋ Objection bhejun?'}[act]+'\n'+t.task+(x.proof?'\nProof: '+x.proof:'')+(x.actual?'\nResult: '+x.actual:'')+(x.reason?'\nWajah: '+x.reason:'')))
+      return {cancelled:true,note:'User ne mana kiya — kuch save nahi hua'};
+    return await plStatus(t.id,act,x)?{ok:true,task:t.task,action:act}:{error:'Sheet me save nahi hua'}; }
   return {error:'unknown tool '+name};
 }
+async function _agApply(patches,mine){ for(const p of patches){ await db.collection('tasks').doc(p.id).update(p.patch); _tkLocal(p.id,p.patch); if(p.st==='done') tkLogWork(mine.find(t=>t.id===p.id),p.rm,''); } }
 // "Rupesh" -> "Rupesh Ji" (roster se); khaali = khud
 function _agWho(n){ n=(n||'').trim(); if(!n) return _ag.name; const q=n.toLowerCase().replace(/\s*ji$/,''), R=Object.values(OFFICE_STAFF).flat();
   return R.find(r=>r.toLowerCase()===n.toLowerCase())||R.find(r=>r.toLowerCase().startsWith(q))||R.find(r=>r.toLowerCase().includes(q))||n; }
@@ -2932,6 +2974,9 @@ function tkVoiceApply(list,inc,d,by){ const out={patches:[],left:[],need:[]};
     if(!rm){ out.need.push(t.title); return; }
     out.patches.push({id:t.id,title:t.title,st,rm,patch:st==='done'?tkDonePatch(t,d,rm,'',by):tkMissPatch(t,d,raw==='partial'?'Aadha hua: '+rm:rm,by)}); });
   return out; }
+// Saathi "mere pending kaam": aaj ki list me se jo Done nahi; one-off ki deadline nikli to late din
+function agTaskRows(list,d){ return list.filter(t=>tkDayStatus(t,d).st!=='done')
+  .map(t=>({id:t.id,title:t.title,type:t.type,due:t.due||'',late:t.type!=='routine'&&t.due&&t.due<d?_tkDiff(t.due,d):0})); }
 // ── Huddle nahi bharne wale: kisne list nahi dekhi / kiski report adhoori (isOff(name) = leave / chhutti) ──
 function hudDefaulters(names,items,isOff){ const by={}; (items||[]).forEach(x=>{ by[String(x.nameKey||x.name||'').toLowerCase()]=x; });
   const out={noPlan:[],noReport:[]};
@@ -3317,6 +3362,13 @@ function brkOnSeen(rec,inOffice,now){
 }
 function brkVisitErr(x){ if(!x||!String(x.who||'').trim()) return 'Kisko visit karayi — naam likho'; if(!VISIT_RES.includes(x.res)) return 'Kya hua — ek chuno'; return ''; }
 function brkWaText(name,b){ return 'नमस्ते '+name+' 🙏\nआपका '+((BRK[b.k]||BRK.custom).hi)+' '+brkFmt(b.to)+' तक था। ऑफिस पहुँचकर Plot CRM ऐप खोलें — ब्रेक अपने आप बंद हो जाएगा।'; }
+// Saathi "kaun break par hai": aaj ke attendance docs se
+function agBreakWho(rows,now){ const out={late:[],onBreak:[],noReturn:[]};
+  rows.forEach(r=>{ const L=brkLive(r,now), K=L.b&&(BRK[L.b.k]||BRK.custom);
+    if(L.k==='over') out.late.push({name:r.name,break:K.l,tak:brkFmt(L.b.to),minLate:L.over});
+    else if(L.k==='brk') out.onBreak.push({name:r.name,break:K.l,tak:brkFmt(L.b.to),minLeft:L.left});
+    else if(L.k==='noret') out.noReturn.push(r.name); });
+  out.late.sort((a,b)=>b.minLate-a.minLate); return out; }
 // ── /BREAK ──
 // ── ATTENDANCE ────────────────────────────────────────────────────────────────
 const OFFICES = [ {id:'kota',name:'Kota'}, {id:'jhalawar',name:'Jhalawar'}, {id:'khanpur',name:'Khanpur'}, {id:'sarola',name:'Sarola'} ];   // Sarola = Tejas Vihar project office
@@ -3720,14 +3772,17 @@ function _attBrkPickerHTML(){ const p=att.brkPick, sub={lunch:'1 ghanta',visit:'
 function _attBrkRedraw(){ const m=document.querySelector('.modal-bg #brk_pick'); if(m) m.innerHTML=_attBrkPickerHTML(); else render(); }
 function attBrkPick(k){ if(k==='lunch') return attBrkGo('lunch');
   att.brkPick=k; att.brkRet=_brkT(Math.min(_brkM(istTime())+(k==='visit'?120:60),23*60+59)); _attBrkRedraw(); }
+// {err} ya {b} — UI aur Saathi dono yahi chalate hain
+function attBrkCheck(k,ret){ const r=att.mineToday;
+  if(!r||!r.inTime) return {err:'Pehle Punch In karo'}; if(r.outTime) return {err:'Aaj Punch Out ho chuka hai'};
+  if(r.brk) return {err:'Ek break pehle se chal raha hai'};
+  const b=brkStart(k,istTime(),ret); return b.err?{err:b.err}:{b}; }
+async function attBrkWrite(b){ const r=att.mineToday;
+  await db.collection('attendance').doc(r.id).set({brk:b,brkOpen:true},{merge:true}); r.brk=b; r.brkOpen=true; att.brkPick=null; }
 async function attBrkGo(k,ret){
-  const r=att.mineToday;
-  if(!r||!r.inTime){ alert('Pehle Punch In karo'); return; } if(r.outTime){ alert('Aaj Punch Out ho chuka hai'); return; }
-  if(r.brk){ alert('Ek break pehle se chal raha hai'); return; }
-  const b=brkStart(k,istTime(),ret); if(b.err){ alert(b.err); return; }
-  try{ await db.collection('attendance').doc(r.id).set({brk:b,brkOpen:true},{merge:true});
-    r.brk=b; r.brkOpen=true; att.brkPick=null; const m=document.querySelector('.modal-bg'); if(m) m.remove();
-    toast(BRK[k].e+' '+BRK[k].l+' shuru — '+brkFmt(b.to)+' tak wapas'); render(); }
+  const c=attBrkCheck(k,ret); if(c.err){ alert(c.err); return; }
+  try{ await attBrkWrite(c.b); const m=document.querySelector('.modal-bg'); if(m) m.remove();
+    toast(BRK[k].e+' '+BRK[k].l+' shuru — '+brkFmt(c.b.to)+' tak wapas'); render(); }
   catch(e){ alert('Break save nahi hua: '+e.message); }
 }
 // local patch — poori list dobara nahi padhte (Firestore quota)
@@ -5178,6 +5233,10 @@ function plWeekLabel(ws){ const M=['Jan','Feb','Mar','Apr','May','Jun','Jul','Au
   return a.getUTCMonth()===b.getUTCMonth() ? `${a.getUTCDate()} – ${b.getUTCDate()} ${M[b.getUTCMonth()]}` : `${a.getUTCDate()} ${M[a.getUTCMonth()]} – ${b.getUTCDate()} ${M[b.getUTCMonth()]}`; }
 // Huddle "aaj ke kaam" me My Plate ke chal rahe kaam (jo aaj ki list me pehle se nahi)
 function plHudPick(ts,dayList){ return ts.filter(t=>t.myRole==='Owner'&&['Accepted','In Progress'].includes(t.status)&&!dayList.some(x=>x.plateId===t.id)); }
+// Saathi: My Plate ke khule kaam, pehle jo late
+function agPlateRows(ts){ const k=t=>t.daysLeft==null?1e9:t.daysLeft;
+  return ts.filter(t=>PL_OPEN.includes(t.status)).sort((a,b)=>k(a)-k(b))
+    .map(t=>({id:t.id,task:t.task,status:t.status,daysLeft:t.daysLeft==null?null:t.daysLeft,priority:t.priority||'',proofNeeded:t.proof||''})); }
 // ── /MY PLATE helpers ──
 let pl = { me:null, tasks:[], loaded:false, err:'', scope:'mine', tab:'naye', fPerson:'', fFn:'', busy:false, syncing:false, wait:{}, today:today(), wk:{ start:'', data:null, err:'', open:{} } };
 async function plApi(action,data){

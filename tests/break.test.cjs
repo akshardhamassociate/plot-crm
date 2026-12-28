@@ -66,4 +66,16 @@ test('brkWaText: WhatsApp yaad-dihani Hindi me, wapsi time ke saath', () => {
 });
 test('brkFmt: 14:05 → 2:05 PM', () => { A.equal(c.brkFmt('14:05'), '2:05 PM'); A.equal(c.brkFmt('09:30'), '9:30 AM'); A.equal(c.brkFmt('12:10'), '12:10 PM'); });
 
+test('agBreakWho (Saathi): kaun late, kaun break par, kaun wapas nahi aaya', () => {
+  const rows = [
+    { name: 'Luv', inTime: '10:00', brk: { k: 'lunch', from: '13:00', to: '14:00' } },
+    { name: 'Rupesh Ji', inTime: '10:00', brk: { k: 'visit', from: '13:00', to: '16:00' } },
+    { name: 'Kamana ji', inTime: '10:00', brk: null, breaks: [{ k: 'lunch', noReturn: true }] },
+    { name: 'Ankush', inTime: '10:00', brk: null, breaks: [{ k: 'lunch', over: 0 }] }];
+  A.deepEqual(P(c.agBreakWho(rows, '14:20')), {
+    late: [{ name: 'Luv', break: 'Lunch', tak: '2:00 PM', minLate: 20 }],
+    onBreak: [{ name: 'Rupesh Ji', break: 'Site Visit', tak: '4:00 PM', minLeft: 100 }],
+    noReturn: ['Kamana ji'] });
+});
+
 console.log(fails ? fails + ' failed' : 'all passed'); process.exit(fails ? 1 : 0);

@@ -359,6 +359,20 @@ test('hudReportData: har bande ka total / ho gaye / nahi hue / baaki, sirf nahi 
   A.deepEqual(r.pending, ['Kamana']);
   A.deepEqual([r.tot, r.done], [5, 3]);
 });
+test('agTaskRows (Saathi): sirf baaki kaam, deadline nikli ho to kitne din late', () => {
+  const d = '2026-12-19';
+  const list = [
+    { id: 'r1', type: 'routine', freq: 'daily', title: 'Daily calls', ownerKey: 'luv', status: 'open', start: '2026-12-01' },
+    { id: 'r2', type: 'routine', freq: 'daily', title: 'Site photo', ownerKey: 'luv', status: 'open', start: '2026-12-01', done: { '2026-12-19': { proof: 'x', date: d } } },
+    { id: 's1', type: 'self', title: 'Brochure', ownerKey: 'luv', status: 'open', due: '2026-12-17' },
+    { id: 's2', type: 'assigned', title: 'Banner', ownerKey: 'luv', status: 'open', due: '2026-12-22' },
+    { id: 's3', type: 'self', title: 'Done wala', ownerKey: 'luv', status: 'done', doneDate: d }];
+  A.deepEqual(JSON.parse(JSON.stringify(c.agTaskRows(list, d))), [
+    { id: 'r1', title: 'Daily calls', type: 'routine', due: '', late: 0 },
+    { id: 's1', title: 'Brochure', type: 'self', due: '2026-12-17', late: 2 },
+    { id: 's2', title: 'Banner', type: 'assigned', due: '2026-12-22', late: 0 }]);
+});
+
 (async () => {
   let fail = 0;
   for (const [n, f] of tests) { try { await f(); console.log('✓', n); } catch (e) { fail++; console.log('✗', n, '\n ', e.message); } }

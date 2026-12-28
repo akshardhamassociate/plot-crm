@@ -1261,9 +1261,10 @@ function _agentSystem() {
     'Daily reporting: subah "plan" (aaj ke kaam) save_plan se, shaam "report" (kya hua + status + proof + feedback) save_report se. Report me har task ka status aur proof poochho, phir chhota feedback + score (0-10) do.',
     'Follow-up log karna ho to add_followup, nayi lead banani ho to create_lead (form khulega, user confirm karega), kahin le jana ho to open.',
     'Attendance ke liye attendance, weekly score / 7 din ka kaam ke liye member_report, purane standups ke liye standup_history, aur team-wise numbers (admin) ke liye team_stats. Lead ki Need Analysis lead_detail me milti hai.',
+    'Tasks ke baaki kaam ke liye my_tasks, ek kaam Done / Nahi hua ke liye task_update (proof ya wajah zaroor poochho). Lunch / site visit / bahar jaana ho to break_time start (visit / custom me wapsi ka time poochho), team ka break haal admin ke liye break_time who. My Plate ke kaam ke liye my_plate aur plate_update.',
     'Doosre member ka data sirf admin dekh sakte hain — tool error de to politely wahi bata do, apne se mat banao.',
     'Aaj ki date (IST): ' + Utilities.formatDate(new Date(), 'Asia/Kolkata', 'yyyy-MM-dd, EEEE') + '. "kal / parso / agle somvar" jaisi baat ko YYYY-MM-DD me badal ke tool ko do.',
-    'Save karne wale tools (add_followup, save_plan, save_report) chalne par app user se Haan/Nahi poochhta hai. Tool "cancelled" lautaye to maan lo kuch save nahi hua aur poochho kya badalna hai.',
+    'Save karne wale tools (add_followup, save_plan, save_report, task_update, break_time start, plate_update) chalne par app user se Haan/Nahi poochhta hai. Tool "cancelled" lautaye to maan lo kuch save nahi hua aur poochho kya badalna hai.',
     'Agar koi cheez app se bahar ki hai to politely bol do ki tum CRM ke kaam me madad karte ho.'
   ].join(' ');
 }
@@ -1284,10 +1285,15 @@ function _agentTools() {
     fn('create_lead', 'Nayi lead ka form prefill karke kholo (user confirm karega)', { name: { type: 'string' }, mobile: { type: 'string' }, colony: { type: 'string' }, status: { type: 'string' } }, ['name']),
     fn('save_plan', 'Aaj ke kaam (plan) standup me save karo', { tasks: { type: 'array', items: { type: 'string' } } }, ['tasks']),
     fn('save_report', 'Shaam ki report save karo: har task ka status + feedback + score. st = done / partial / notdone. rm = done ho to PROOF (kya kiya, numbers ke saath), partial/notdone ho to WAJAH. Bina rm ke app task band nahi karega — pehle user se poochho.', { tasks: { type: 'array', items: { type: 'object', properties: { t: { type: 'string' }, st: { type: 'string', enum: ['done', 'partial', 'notdone'] }, rm: { type: 'string' } } } }, feedback: { type: 'string' }, score: { type: 'number' } }, ['tasks']),
-    fn('open', 'App me kahin le jao', { what: { type: 'string', enum: ['lead', 'leads', 'funnel', 'board', 'reminders', 'today', 'huddle'] }, id: { type: 'string' } }, ['what']),
+    fn('open', 'App me kahin le jao', { what: { type: 'string', enum: ['lead', 'leads', 'funnel', 'board', 'reminders', 'today', 'huddle', 'attendance', 'tasks', 'stories', 'wall', 'plate'] }, id: { type: 'string' } }, ['what']),
     fn('attendance', 'Attendance dekho: punch-in/out time, late, leave. name khaali = khud; name "all" = poori team (kaun aaya, kaun late, kaun chhutti pe, kisne nahi lagayi — sirf admin).', { name: { type: 'string' }, date: { type: 'string', description: 'YYYY-MM-DD, khaali = aaj' } }, []),
     fn('member_report', 'Weekly score (Score Board wala, 100 me se = 30% discipline Att+Plan+Report + 70% kaam Done) + chhoote kaam + pichhle 7 din ki report (roz attendance/plan/report/score). name khaali = khud.', { name: { type: 'string' } }, []),
     fn('standup_history', 'Purane standups — kis din kya task the, status, issues. name khaali = khud. days default 7 (max 14).', { name: { type: 'string' }, days: { type: 'number' } }, []),
+    fn('my_tasks', 'Tasks list ke aaj ke baaki (pending) kaam — routine + self + assigned, late din ke saath. name khaali = khud; doosre ka sirf admin.', { name: { type: 'string' } }, []),
+    fn('task_update', 'Apna ek kaam Done ya Nahi hua karo. task = kaam ka naam (my_tasks se). st = done / notdone. rm = done ho to PROOF (kya kiya), notdone ho to WAJAH — bina rm ke mat bulao, pehle user se poochho.', { task: { type: 'string' }, st: { type: 'string', enum: ['done', 'notdone'] }, rm: { type: 'string' } }, ['task', 'st', 'rm']),
+    fn('break_time', 'Attendance break. action start = break lagao (kind lunch = 1 ghanta; visit / custom ke liye ret = wapsi time HH:MM 24-ghante me, pehle user se poochho). status = mera break chal raha hai? who = team me kaun break par / late / wapas nahi aaya (sirf admin). Break band karne ka tool nahi: office aakar app kholne par apne aap band hota hai.', { action: { type: 'string', enum: ['start', 'status', 'who'] }, kind: { type: 'string', enum: ['lunch', 'visit', 'custom'] }, ret: { type: 'string', description: 'HH:MM' } }, ['action']),
+    fn('my_plate', 'My Plate (meeting wale kaam, Google Sheet) — mere khule kaam: status, kitne din bache (minus = late), priority, proof kya chahiye + ginti.', {}, []),
+    fn('plate_update', 'My Plate ke ek kaam par: accept / start (shuru kiya) / done (proof link + actual result) / objection (reason). id my_plate se lo.', { id: { type: 'string' }, action: { type: 'string', enum: ['accept', 'start', 'done', 'objection'] }, proof: { type: 'string' }, actual: { type: 'string' }, reason: { type: 'string' } }, ['id', 'action']),
     fn('team_stats', 'Admin ke liye: har member/owner ke leads — total, open, hot, aaj due, overdue, going cold, won + value. name do to sirf us member ka.', { name: { type: 'string' } }, [])
   ];
 }

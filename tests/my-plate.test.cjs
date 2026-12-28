@@ -295,6 +295,14 @@ test('AI calls lock nahi lete (likhte nahi), mpHandle_ asli llm/stt deta hai', (
 const u = { Date, Math, JSON, String, Number };
 vm.createContext(u); vm.runInContext(cut(html, '// ── MY PLATE ──', '// ── /MY PLATE helpers ──'), u);
 const T = (id, status, daysLeft, o) => Object.assign({ id, status, daysLeft, deadline: daysLeft == null ? '' : 'x', myRole: 'Owner', doneOn: '' }, o);
+test('agPlateRows (Saathi): sirf khule kaam, sabse pehle jo late hain', () => {
+  const ts = [T('a', 'Accepted', 5, { task: 'Hoarding', priority: 'High' }), T('b', 'Done', -1, { task: 'X' }), T('c', 'Assigned', -2, { task: 'Rate list', proof: 'Photo' }),
+    T('d', 'In Progress', null, { task: 'Video' }), T('e', 'Dropped', 1, { task: 'Y' })];
+  A.deepEqual(JSON.parse(JSON.stringify(u.agPlateRows(ts))), [
+    { id: 'c', task: 'Rate list', status: 'Assigned', daysLeft: -2, priority: '', proofNeeded: 'Photo' },
+    { id: 'a', task: 'Hoarding', status: 'Accepted', daysLeft: 5, priority: 'High', proofNeeded: '' },
+    { id: 'd', task: 'Video', status: 'In Progress', daysLeft: null, priority: '', proofNeeded: '' }]);
+});
 test('UI: tabs + counters + badge', () => {
   const ts = [T('a', 'Assigned', -4), T('b', 'Accepted', 0), T('c', 'Objection', 5), T('d', 'Done', -1, { doneOn: '2026-12-15' }), T('e', 'Done', -9, { doneOn: '2026-12-01' }), T('f', 'Dropped', 2), T('g', 'Assigned', 2, { myRole: 'Support' }), T('h', 'In Progress', null)];
   const tb = u.plTabs(ts, '2026-12-18');
