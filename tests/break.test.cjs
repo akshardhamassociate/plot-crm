@@ -78,4 +78,49 @@ test('agBreakWho (Saathi): kaun late, kaun break par, kaun wapas nahi aaya', () 
     noReturn: ['Kamana ji'] });
 });
 
+// ── Ghera (Kota office ke 250m ghere se bahar/andar — phone khud batata hai) ──
+test('gheraIST: phone ka epoch ms → IST din + HH:MM', () => {
+  A.deepEqual(P(c.gheraIST(Date.UTC(2026, 11, 28, 8, 5))), { date: '2026-12-28', t: '13:35' });
+  A.deepEqual(P(c.gheraIST(Date.UTC(2026, 11, 28, 19, 0))), { date: '2026-12-29', t: '00:30' });   // raat 12:30 IST = agla din
+});
+test('gheraAway: bahar 1:35 se 2:50 — bina break = poore 75 min laal', () => {
+  const r = { inTime: '10:00', ghera: [{ t: '13:35', e: 'exit' }, { t: '14:50', e: 'enter' }] };
+  A.deepEqual(P(c.gheraAway(r, '17:00')), [{ from: '13:35', to: '14:50', k: 'out', mins: 75, free: 75 }]);
+});
+test('gheraAway: 10 min se chhota bahar (gate pe khade) gina nahi jata', () => {
+  const r = { inTime: '10:00', ghera: [{ t: '12:00', e: 'exit' }, { t: '12:08', e: 'enter' }] };
+  A.deepEqual(P(c.gheraAway(r, '17:00')), []);
+});
+test('gheraAway: lunch laga ke gaye — break ke andar ka time laal nahi, upar wala laal', () => {
+  const r = { inTime: '10:00', ghera: [{ t: '13:00', e: 'exit' }, { t: '14:30', e: 'enter' }],
+    breaks: [{ k: 'lunch', from: '13:00', to: '14:00', back: '14:30' }] };
+  A.equal(c.gheraAway(r, '17:00')[0].free, 0);          // back 14:30 tak break hi tha
+  const r2 = { inTime: '10:00', ghera: [{ t: '13:00', e: 'exit' }, { t: '14:30', e: 'enter' }],
+    breaks: [{ k: 'lunch', from: '13:00', to: '14:00', back: '14:00' }] };
+  A.equal(c.gheraAway(r2, '17:00')[0].free, 30);
+  const r3 = { inTime: '10:00', ghera: [{ t: '13:00', e: 'exit' }], brk: { k: 'lunch', from: '13:10', to: '14:10' } };
+  A.deepEqual(P(c.gheraAway(r3, '13:40')), [{ from: '13:00', to: '13:40', k: 'out', mins: 40, free: 10, now: true }]);   // abhi bhi bahar
+});
+test('gheraAway: punch-in se pehle / punch-out ke baad ka bahar nahi ginta', () => {
+  const r = { inTime: '10:00', outTime: '18:00', ghera: [{ t: '09:30', e: 'exit' }, { t: '10:20', e: 'enter' }, { t: '17:45', e: 'exit' }] };
+  A.deepEqual(P(c.gheraAway(r, '19:00')), [{ from: '10:00', to: '10:20', k: 'out', mins: 20, free: 20 }, { from: '17:45', to: '18:00', k: 'out', mins: 15, free: 15 }]);
+});
+test('gheraAway: location band — "on" (app khula) tak; bahar rehte band kiya to bahar hi ginta hai', () => {
+  const r = { inTime: '10:00', ghera: [{ t: '14:10', e: 'off' }, { t: '15:05', e: 'on' }] };
+  A.deepEqual(P(c.gheraAway(r, '17:00')), [{ from: '14:10', to: '15:05', k: 'off', mins: 55, free: 55 }]);
+  const r2 = { inTime: '10:00', ghera: [{ t: '13:00', e: 'exit' }, { t: '13:20', e: 'off' }, { t: '14:00', e: 'on' }, { t: '14:30', e: 'enter' }] };
+  A.deepEqual(P(c.gheraAway(r2, '17:00')), [{ from: '13:00', to: '14:30', k: 'out', mins: 90, free: 90 }]);
+  A.deepEqual(P(c.gheraAway({ inTime: '10:00' }, '17:00')), []);
+});
+test('gheraAway: events kisi bhi order me aayein — time se sort', () => {
+  const r = { inTime: '10:00', ghera: [{ t: '14:50', e: 'enter' }, { t: '13:35', e: 'exit' }] };
+  A.equal(c.gheraAway(r, '17:00')[0].mins, 75);
+});
+test('gheraBack: break chal raha + uske baad ghere me aaye = wapsi ka asli time', () => {
+  const b = { k: 'lunch', from: '13:00', to: '14:00' };
+  A.equal(c.gheraBack({ brk: b, ghera: [{ t: '12:59', e: 'exit' }, { t: '14:12', e: 'enter' }] }), '14:12');
+  A.equal(c.gheraBack({ brk: b, ghera: [{ t: '12:30', e: 'enter' }] }), '');     // break se pehle wala enter nahi
+  A.equal(c.gheraBack({ brk: null, ghera: [{ t: '14:12', e: 'enter' }] }), '');
+});
+
 console.log(fails ? fails + ' failed' : 'all passed'); process.exit(fails ? 1 : 0);

@@ -18,6 +18,11 @@ on:
         description: 'Is update me kya naya hai'
         required: false
         default: 'Naya update — app me Update dabao, uninstall ki zarurat nahi.'
+      publish:
+        description: 'Sabko bhejo? (band = sirf test APK, artifact me — kisi ke phone pe Update banner nahi)'
+        type: boolean
+        required: false
+        default: true
 
 permissions:
   contents: write
@@ -77,10 +82,22 @@ jobs:
           sed -i "/com.android.tools.build:gradle/a\        classpath 'com.google.gms:google-services:4.4.2'" android/build.gradle
           echo "apply plugin: 'com.google.gms.google-services'" >> android/app/build.gradle
 
+      # Ghera (Kota office geofence): apna chhota native plugin — android-app/native/*.java
+      - name: Ghera plugin (office geofence)
+        run: |
+          J=android/app/src/main/java/com/akshardham/plotcrm
+          test -f "$J/MainActivity.java" || { echo "::error::MainActivity.java nahi mili: $(find android/app/src/main/java -name '*.java')"; exit 1; }
+          cp native/*.java "$J/"
+          echo "dependencies { implementation 'com.google.android.gms:play-services-location:21.3.0' }" >> android/app/build.gradle
+          MF=android/app/src/main/AndroidManifest.xml
+          sed -i 's#</application>#    <receiver android:name="com.akshardham.plotcrm.GheraReceiver" android:exported="false" />\n        <receiver android:name="com.akshardham.plotcrm.GheraBoot" android:exported="true"><intent-filter><action android:name="android.intent.action.BOOT_COMPLETED" /><action android:name="android.intent.action.MY_PACKAGE_REPLACED" /></intent-filter></receiver>\n    </application>#' "$MF"
+          grep -q GheraReceiver "$MF" || { echo "::error::Ghera receiver manifest me nahi gaya"; exit 1; }
+          ls "$J"
+
       - name: Permissions (location + mic + camera + notifications)
         run: |
           MF=android/app/src/main/AndroidManifest.xml
-          for P in ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION RECORD_AUDIO MODIFY_AUDIO_SETTINGS CAMERA POST_NOTIFICATIONS; do
+          for P in ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION ACCESS_BACKGROUND_LOCATION RECEIVE_BOOT_COMPLETED RECORD_AUDIO MODIFY_AUDIO_SETTINGS CAMERA POST_NOTIFICATIONS; do
             grep -q "android.permission.$P\"" "$MF" || sed -i "s#</manifest>#    <uses-permission android:name=\"android.permission.$P\" />\n</manifest>#" "$MF"
           done
           echo "--- permissions in manifest ---"; grep -o 'android.permission.[A-Z_]*' "$MF" | sort -u
@@ -122,6 +139,7 @@ jobs:
           cp "$RUNNER_TEMP/signed.apk" ../plot-crm.apk
 
       - name: Publish (plot-crm.apk + version.json)
+        if: ${{ inputs.publish }}
         working-directory: .
         env:
           VN: ${{ inputs.versionName }}
@@ -136,6 +154,7 @@ jobs:
           git push origin HEAD:main
 
       - name: Refresh GitHub Pages
+        if: ${{ inputs.publish }}
         working-directory: .
         continue-on-error: true
         run: |

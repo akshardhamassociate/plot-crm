@@ -3369,6 +3369,29 @@ function agBreakWho(rows,now){ const out={late:[],onBreak:[],noReturn:[]};
     else if(L.k==='brk') out.onBreak.push({name:r.name,break:K.l,tak:brkFmt(L.b.to),minLeft:L.left});
     else if(L.k==='noret') out.noReturn.push(r.name); });
   out.late.sort((a,b)=>b.minLate-a.minLate); return out; }
+// ── Ghera: Kota office ke chaaron taraf ka ghera. Android app ghere se bahar/andar ka time khud likhta hai (app band ho tab bhi).
+// rec.ghera = [{t:'HH:MM', e:'exit'|'enter'|'off'(location band)|'on'(app khula, ghera wapas chalu)}]
+const GHERA = { office:'kota', radius:250, minAway:10 };
+function gheraIST(ms){ const d=new Date(ms+5.5*3600e3).toISOString(); return {date:d.slice(0,10), t:d.slice(11,16)}; }
+// bahar ke hisse (punch-in se punch-out/abhi tak). free = jitne minute koi break nahi tha → laal (free ≥ minAway)
+function gheraAway(rec,now){
+  const ev=(Array.isArray(rec&&rec.ghera)?rec.ghera:[]).slice().sort((a,b)=>_brkM(a.t)-_brkM(b.t));
+  if(!rec||!rec.inTime||!ev.length) return [];
+  const st=_brkM(rec.inTime), end=_brkM(rec.outTime||now), seg=[]; let out=null;
+  ev.forEach(x=>{ const m=_brkM(x.t);
+    if((x.e==='exit'||x.e==='off')&&!out) out={from:m,k:x.e==='off'?'off':'out'};
+    else if(out&&(x.e==='enter'||(x.e==='on'&&out.k==='off'))){ seg.push({...out,to:m}); out=null; } });
+  if(out) seg.push({...out,to:end,now:!rec.outTime});
+  const cov=[].concat(rec.breaks||[]).filter(Boolean).map(b=>[_brkM(b.from),_brkM(b.back||b.to)]);
+  if(rec.brk) cov.push([_brkM(rec.brk.from),_brkM(now)]);
+  return seg.map(s=>({...s,from:Math.max(s.from,st),to:Math.min(s.to,end)})).filter(s=>s.to-s.from>=GHERA.minAway).map(s=>{
+    const mins=s.to-s.from, inBrk=cov.reduce((n,[a,b])=>n+Math.max(0,Math.min(b,s.to)-Math.max(a,s.from)),0);
+    const o={from:_brkT(s.from),to:_brkT(s.to),k:s.k,mins,free:Math.max(0,mins-inBrk)}; if(s.now) o.now=true; return o; });
+}
+// break chal raha ho aur uske baad ghere me aaye → wapsi ka asli time
+function gheraBack(rec){ const b=rec&&rec.brk; if(!b) return '';
+  const e=(rec.ghera||[]).filter(x=>x.e==='enter'&&_brkM(x.t)>_brkM(b.from)).sort((a,c)=>_brkM(a.t)-_brkM(c.t))[0];
+  return e?e.t:''; }
 // ── /BREAK ──
 // ── ATTENDANCE ────────────────────────────────────────────────────────────────
 const OFFICES = [ {id:'kota',name:'Kota'}, {id:'jhalawar',name:'Jhalawar'}, {id:'khanpur',name:'Khanpur'}, {id:'sarola',name:'Sarola'} ];   // Sarola = Tejas Vihar project office
@@ -3739,7 +3762,7 @@ async function attPunchIn(){
     await db.collection('attendance').doc(attId(date,name)).set({ date, name, nameKey:name.toLowerCase(),
       office:best.o.id, officeName:best.o.name, inTime:t, inLat:c.latitude, inLng:c.longitude,
       inDist:Math.round(best.d), inAcc:acc, late, ts:Date.now() }, {merge:true});
-    toast(late?('Punch-in ✓ '+t+' (Late)') : ('Punch-in ✓ '+t)); attLoad();
+    toast(late?('Punch-in ✓ '+t+' (Late)') : ('Punch-in ✓ '+t)); attLoad().then(()=>gheraSync());
   }catch(e){ alert('Save error: '+e.message); }
 }
 // Range ka faisla (test hota hai): seedhi doori radius ke andar = OK; warna kamzor GPS ki ± (max SLACK) tak chhoot
@@ -3759,6 +3782,7 @@ async function attPunchOut(){
   const b=att.mineToday.brk; if(b&&b.k==='visit'){ alert('Pehle Site Visit ka haal bharo, phir Punch Out'); return attVisitForm('punchout'); }
   const close=b?{brk:null,brkOpen:false,breaks:firebase.firestore.FieldValue.arrayUnion(brkClose(b,istTime(),'punchout'))}:{};
   try{ await db.collection('attendance').doc(attId(today(),name)).set({ outTime:istTime(), ...close },{merge:true});
+    const G=_gheraPlugin(); if(G) G.stop().catch(()=>{});
     toast('Punch-out ✓ '+istTime()); attLoad(); }catch(e){ alert(e.message); }
 }
 
@@ -3786,11 +3810,11 @@ async function attBrkGo(k,ret){
   catch(e){ alert('Break save nahi hua: '+e.message); }
 }
 // local patch — poori list dobara nahi padhte (Firestore quota)
-async function attBrkEnd(how,x){
-  const r=att.mineToday; if(!r||!r.brk) return; const e=brkClose(r.brk,istTime(),how,x);
+async function attBrkEnd(how,x,at){
+  const r=att.mineToday; if(!r||!r.brk) return; const e=brkClose(r.brk,at||istTime(),how,x);
   await db.collection('attendance').doc(r.id).set({brk:null,brkOpen:false,breaks:firebase.firestore.FieldValue.arrayUnion(e)},{merge:true});
   r.brk=null; r.brkOpen=false; r.breaks=(r.breaks||[]).concat(e);
-  toast((how==='office'?'📍 Office pahunch gaye — ':'')+BRK[e.k].l+' khatam '+brkFmt(e.back)+(e.over?' ('+e.over+' min late)':''));
+  toast((how==='office'||how==='ghera'?'📍 Office pahunch gaye — ':'')+BRK[e.k].l+' khatam '+brkFmt(e.back)+(e.over?' ('+e.over+' min late)':''));
 }
 function attVisitForm(how){ att.vsHow=how||'office'; att.vsRes='';
   modal(`<h2>🏘️ Site Visit ka haal</h2><div class="msub">Visit band karne se pehle bharo — ye Sir ki report me jaata hai.</div>
@@ -3821,6 +3845,51 @@ async function attBack(){
 }
 function attNudge(){ att.brkPick=null;
   modal(`<h2>📍 Aap office se bahar ho</h2><div class="msub">Bina break ke bahar rehna report me laal ginta hai. Abhi break lagao:</div><div id="brk_pick">${_attBrkPickerHTML()}</div>`); }
+// ── Ghera (app): Android ka "Ghera" plugin bahar/andar ka time phone me likhta hai; yahan Firestore me daalte hain
+// aur Kota me punch-in ho to ghera chalu rakhte hain. rec.gh = on | noperm (Allow all the time nahi) | web (browser / purana app)
+function _gheraPlugin(){ try{ if(!isNative()||!window.Capacitor) return null;
+  return (Capacitor.Plugins&&Capacitor.Plugins.Ghera)||(Capacitor.registerPlugin?Capacitor.registerPlugin('Ghera'):null); }catch(_){ return null; } }
+async function _ghSet(r,o){ await db.collection('attendance').doc(r.id).set(o,{merge:true}); Object.assign(r,o); }
+let _ghBusy=false, _ghAsked='';
+async function gheraSync(){
+  const name=hudMyName(); if(_ghBusy||!user||!name) return; _ghBusy=true;
+  try{
+    let r=att.mineToday;
+    if(!r||r.date!==today()){ const d=await db.collection('attendance').doc(attId(today(),name)).get(); r=d.exists?{id:d.id,...d.data()}:null; att.mineToday=r; }
+    const active=!!(r&&r.inTime&&!r.outTime&&r.office===GHERA.office), G=_gheraPlugin();
+    let q=null; if(G) q=await G.read().catch(()=>null);
+    if(!q){ if(active&&r.gh!=='web') await _ghSet(r,{gh:'web'}); return; }   // browser ya purana APK (plugin nahi)
+    // 1) phone me jama bahar/andar → us din ke attendance doc me (sirf jis din punch-in tha)
+    const evs=Array.isArray(q.events)?q.events:[];
+    if(evs.length){ const by={}; evs.forEach(x=>{ const i=gheraIST(+x.ms); (by[i.date]=by[i.date]||[]).push({t:i.t,e:x.e}); });
+      for(const d of Object.keys(by)){ const ref=db.collection('attendance').doc(attId(d,name));
+        if(d===today()){ if(!r||!r.inTime) continue; }
+        else { const s=await ref.get(); if(!s.exists||!s.data().inTime) continue; }
+        await ref.set({ghera:firebase.firestore.FieldValue.arrayUnion(...by[d])},{merge:true});
+        if(d===today()) r.ghera=(r.ghera||[]).concat(by[d]); }
+      await G.clear({n:evs.length}); }
+    if(!active){ if(r&&r.outTime) G.stop().catch(()=>{}); return; }
+    // 2) ghera chalu ("Allow all the time" chahiye)
+    if(!Object.keys(att.offices).length) await attLoadOffices();
+    const c=att.offices[GHERA.office]; if(!c||c.lat==null) return;
+    const p=await G.check().catch(()=>({bg:'granted'}));
+    if(p.bg!=='granted'){ if(r.gh!=='noperm') await _ghSet(r,{gh:'noperm'}); if(_ghAsked!==today()&&!document.querySelector('.modal-bg')){ _ghAsked=today(); gheraAsk(); } return; }
+    const ok=await G.start({lat:c.lat,lng:c.lng,radius:GHERA.radius}).then(()=>true,()=>false);
+    if(!ok) return;
+    if(r.gh!=='on') await _ghSet(r,{gh:'on'});
+    const ev=(r.ghera||[]).slice().sort((a,b)=>_brkM(a.t)-_brkM(b.t)), last=ev[ev.length-1];
+    if(last&&last.e==='off'){ const on={t:istTime(),e:'on'}; await _ghSet(r,{ghera:firebase.firestore.FieldValue.arrayUnion(on)}); r.ghera=ev.concat(on); }   // location wapas chalu
+    // 3) break chal raha tha aur ghere me aa gaye → wapsi ka asli time (visit me form wala raasta hi)
+    const back=gheraBack(r); if(back&&r.brk.k!=='visit'){ await attBrkEnd('ghera',null,back); render(); }
+  }catch(_){ } finally{ _ghBusy=false; }
+}
+function gheraAsk(){
+  modal(`<h2>📍 Location: "Allow all the time"</h2>
+    <div class="msub">Kota office me app khud likhta hai ki aap office se kab bahar gaye aur kab wapas aaye — app band ho tab bhi. Sirf office ke andar / bahar ka time, aap kahan gaye ye nahi.</div>
+    <div class="tiny" style="margin:10px 0 14px">Agli screen me <b>Location → "Allow all the time"</b> chuno, phir wapas aao.</div>
+    <button class="btn wide" onclick="gheraAllow()">Theek hai, kholo</button>`); }
+async function gheraAllow(){ const m=document.querySelector('.modal-bg'); if(m) m.remove(); const G=_gheraPlugin(); if(!G) return;
+  try{ await G.requestBg(); }catch(_){ } setTimeout(gheraSync,800); }
 // app khulne / wapas aane par — break chal raha ho to har baar, warna 10 min me ek baar (GPS + battery bachao)
 let _attSeenAt=0;
 async function attSeen(force){
@@ -3850,6 +3919,10 @@ function attBrkHTML(r){
     return `<div class="att-row"><span style="font-size:1.15rem">${K.e}</span><div class="grow" style="min-width:0"><b>${K.l}</b>${e.who?` <span class="tiny">· ${esc(e.who)} · ${esc(e.res)}</span>`:''}
       ${e.noReturn?'<div class="tiny" style="color:#b91c1c;font-weight:700">Wapas nahi aaye</div>':e.over?`<div class="tiny" style="color:#b91c1c;font-weight:700">${e.over} min late</div>`:''}</div>
       <span class="att-time">${brkFmt(e.from)} – ${e.back?brkFmt(e.back):'?'}</span></div>`; }).join('');
+  const aw=gheraAway(r,istTime());   // Kota ghera: phone ne jo bahar/andar likha
+  if(aw.length) h+=`<div class="sec" style="margin:14px 0 8px">Office se bahar</div>`+aw.map(s=>`<div class="att-row"><span style="font-size:1.15rem">${s.k==='off'?'📍':'🚪'}</span>
+    <div class="grow"><b>${s.k==='off'?'Location band':'Bahar'}</b>${s.free>=GHERA.minAway?`<div class="tiny" style="color:#b91c1c;font-weight:700">${s.free} min bina break</div>`:'<div class="tiny">break me gina gaya</div>'}</div>
+    <span class="att-time">${brkFmt(s.from)} – ${s.now?'abhi':brkFmt(s.to)}</span></div>`).join('');
   return h;
 }
 function attBrkWa(name){ const r=att.items.find(a=>(a.nameKey||'')===name.toLowerCase()); if(!r||!r.brk) return;
@@ -3965,12 +4038,22 @@ function attDayHTML(names,byKey){
     return `<span style="display:inline-flex;align-items:center;gap:4px;margin:0 5px 6px 0"><button class="att-chip ${x.L.k==='brk'?'late':'abs'}" style="margin:0" onclick="openMemberReport('${esc(x.n)}')"><span class="avatar" style="background:${avatarColor(x.n)}">${esc(x.n[0].toUpperCase())}</span>${esc(x.n)}
       <b style="color:${x.L.k==='brk'?'#b45309':'#b91c1c'}">${b?K.e+' '+brkFmt(b.to)+' tak'+(x.L.over?' · '+x.L.over+' min upar':''):'wapas nahi aaye'}</b></button>${x.L.k==='over'?`<button class="btn sm" style="background:#22c55e;padding:5px 8px" title="WhatsApp yaad-dihani" onclick="attBrkWa('${esc(x.n)}')">${IC.wa}</button>`:''}</span>`; };
   const bgrp=(title,cls,arr)=>arr.length?`<div class="att-gt ${cls}">${title} · ${arr.length}</div><div>${arr.map(bchip).join('')}</div>`:'';
+  // ghera (Kota): bina break office se bahar + kiska ghera chalu nahi
+  const gh={red:[],off:[],on:0};   // ghera band wali list tabhi jab kisi ek ka chalu ho (naya APK aa chuka)
+  names.forEach(n=>{ const r=byKey[n.toLowerCase()]; if(!r||!r.inTime) return;
+    const red=gheraAway(r,isT?now:BRK_EOD).filter(s=>s.free>=GHERA.minAway); if(red.length) gh.red.push({n,red});
+    if(r.gh==='on') gh.on++; else if(r.office===GHERA.office) gh.off.push({n,why:r.gh==='noperm'?'"Allow all the time" nahi':r.gh==='web'?'browser / purana app':'ghera chalu nahi'}); });
+  const ghT=s=>(s.k==='off'?'📍 location band ':'')+brkFmt(s.from)+(s.now?' se':' – '+brkFmt(s.to))+' · '+s.free+' min';
+  const gchip=(x,cls,txt)=>`<button class="att-chip ${cls}" onclick="openMemberReport('${esc(x.n)}')"><span class="avatar" style="background:${avatarColor(x.n)}">${esc(x.n[0].toUpperCase())}</span>${esc(x.n)} <b style="color:${cls==='abs'?'#b91c1c':'#b45309'}">${esc(txt)}</b></button>`;
+  const ghH=(gh.red.length?`<div class="att-gt abs">🔴 Bina break office se bahar · ${gh.red.length}</div><div>${gh.red.map(x=>gchip(x,'abs',x.red.map(ghT).join(' , '))).join('')}</div>`:'')
+    +(gh.off.length&&gh.on?`<div class="att-gt warn">📍 Ghera band (Kota) · ${gh.off.length}</div><div>${gh.off.map(x=>gchip(x,'late',x.why)).join('')}</div>`:'');
   const here=inN, total=names.length, lateN=g.ok.concat(bk.over,bk.noret,bk.brk).filter(x=>x.s.k==='late').length;
   const warn=g.wait.length&&g.wait[0].s.warn;
   const parts=[here+' in', lateN+' late', bk.brk.length+bk.over.length?(bk.brk.length+bk.over.length)+' break par':'', bk.over.length?bk.over.length+' break se late':'', g.wait.length?g.wait.length+' not in yet':'', g.abs.length?g.abs.length+' absent':'', g.leave.length?g.leave.length+' on leave':''].filter(Boolean);
   return `<div class="card" style="padding:14px">
       <div class="att-bar"><i style="width:${total?Math.round(here/total*100):0}%"></i></div>
       <div class="tiny" style="margin:6px 0 2px">${parts.join(' · ')}</div>
+      ${ghH}
       ${bgrp('⏰ Break se late','abs',bk.over)}
       ${bgrp('Break ke baad wapas nahi aaye','abs',bk.noret)}
       ${bgrp('Break / visit par','warn',bk.brk)}
@@ -5758,6 +5841,7 @@ function _onShow(){
   if((long||newDay) && !document.querySelector('.modal-bg')){ _reloadWhenOnline(0); return; }
   if(user && !unsub && !isHuddleOnly()) _subLeads();   // connection pehle haar gaya tha → wapas aate hi phir jodo
   attSeen();   // break band / "bahar ho" — location se
+  gheraSync();
 }
 // Reload tabhi jab net sach me pahunch raha ho — phone jaagte hi turant reload = Android ka "Webpage not available"
 function _reloadWhenOnline(tries){
@@ -5776,7 +5860,7 @@ auth.onAuthStateChanged(u=>{
   if(u && LEFT_EMAILS.includes((u.email||'').toLowerCase())){ alert('Ye account band kar diya gaya hai.'); auth.signOut(); return; }
   user=u;
   if(u){
-    setupBackHandler(); apkCheck(); logAppOpen(); engageLoad(); setTimeout(()=>attSeen(),5000);
+    setupBackHandler(); apkCheck(); logAppOpen(); engageLoad(); setTimeout(()=>{ attSeen(); gheraSync(); },5000);
     const hv=(location.hash||'').replace('#','').toLowerCase();   // deep-link: #att / #huddle / #board / #wall
     if(isHuddleOnly()){ leads=[]; attLoadOffices();
       if(hv==='att') openAtt(); else if(hv==='wall') openWall(); else if(hv==='tasks') openTasks(); else { route.view='huddle'; render(); Promise.all([hudLoad(),tkLoad()]).then(hudAdopt); }
