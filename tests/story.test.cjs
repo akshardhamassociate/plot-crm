@@ -268,6 +268,29 @@ test('_storySave: a new story always records who made it (even with the anti-dup
   A.equal(saved[0][1].createdBy, 'rupesh@x.com'); A.equal(saved[0][1].createdByName, 'Rupesh'); A.ok(saved[0][1].createdAt > 0);
 });
 
+test('storyFind (Saathi): shabd se kahani dhoondhe — title/tag/summary/kisne, sabse milti pehle', () => {
+  const c = ctx(), J = x => JSON.parse(JSON.stringify(x));
+  const L = [
+    { id: 'a', title: 'Ramlal ka pehla plot', tags: ['site visit', 'bharosa'], summary: 'Gaon ka kisan', text: 'x'.repeat(3000), createdByName: 'Luv', status: 'approved' },
+    { id: 'b', title: 'Daam ka darr', tags: ['daam'], summary: 'Mehenga lagta hai', text: 'kahani b', createdBy: 'bhaveshakd3@gmail.com' },
+    { id: 'c', title: 'Agent ki kamai', tags: ['agent'], summary: '', text: 'c' },
+  ];
+  A.deepEqual(J(c.storyFind(L, 'daam wali kahani')).map(x => x.id), ['b']);
+  A.deepEqual(J(c.storyFind(L, 'bhavesh')).map(x => x.id), ['b'], 'banane wale ke naam se');
+  const r = J(c.storyFind(L, 'site visit bharosa'))[0];
+  A.equal(r.id, 'a'); A.equal(r.by, 'Luv'); A.equal(r.text, undefined, 'list me poori kahani nahi');
+  A.equal(J(c.storyFind(L, '')).length, 3, 'khaali = sabse nayi');
+  A.ok(J(c.storyFind(L, 'a', 'a'))[0].text.length <= 1500, 'id se poori kahani, par 1500 tak');
+});
+test('storyDraft (Saathi): boli hui baat se form — galat audience/length/style par default, CTA audience se', () => {
+  const c = ctx(), J = x => JSON.parse(JSON.stringify(x));
+  let f = J(c.storyDraft({ audience: 'sarpanch', situation: ' Gaon wale bharosa nahi karte ', length: '1m', style: 'logical' }));
+  A.equal(f.audience, 'sarpanch'); A.equal(f.situation, 'Gaon wale bharosa nahi karte'); A.equal(f.length, '1m'); A.equal(f.style, 'logical');
+  A.equal(f.goal, c.STORY_CTA.sarpanch, 'CTA na bola to audience wala');
+  f = J(c.storyDraft({ audience: 'xyz', situation: 's', length: '7m', style: 'funny', goal: 'Call karo' }));
+  A.equal(f.audience, 'customer'); A.equal(f.length, '3m'); A.equal(f.style, 'emotional'); A.equal(f.goal, 'Call karo');
+});
+
 (async () => {
   let fail = 0;
   for (const [n, f] of tests) { try { await f(); console.log('ok  ', n); } catch (e) { fail++; console.log('FAIL', n, '\n     ', e.message); } }

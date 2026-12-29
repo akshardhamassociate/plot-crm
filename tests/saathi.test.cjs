@@ -89,6 +89,12 @@ test('agFit: bada tool result beech se na kate — poori lines hataye, JSON sahi
   A.ok(Array.isArray(arr) && arr.length < 50, 'array result bhi');
   A.equal(c.agFit({ ok: 1 }, 2500), '{"ok":1}', 'chhota waisa hi');
 });
+test('story tools Saathi ke paas (dhoondhna + nayi banana)', () => {
+  const n = g._agentTools().map(x => x.function.name);
+  A.ok(n.includes('story_find') && n.includes('story_draft'));
+  const d = g._agentTools().find(x => x.function.name === 'story_draft').function.parameters;
+  A.deepEqual(d.required, ['situation']);
+});
 test('_llmBody: 2.5 flash par sochna band (tez), purane model par nahi bhejo', () => {
   const m = [{ role: 'user', content: 'hi' }];
   const a = g._llmBody('gemini-2.5-flash', m, false, 'none');

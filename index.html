@@ -1565,6 +1565,11 @@ async function _agTool(name,a){
     else if({attendance:1,tasks:1,stories:1,wall:1,plate:1}[w]){ if(m)m.remove(); _ag=null; ({attendance:openAtt,tasks:()=>openTasks(),stories:()=>openStories(),wall:openWall,plate:openPlate})[w](); }
     else { if(m)m.remove(); _ag=null; tab(w==='leads'?'list':w); }
     return {ok:true}; }
+  if(name==='story_find'){ if(!story.loaded) await storiesLoad(); if(story.err) return {error:story.err};
+    const r=storyFind(story.list,a.query,a.id); return r.length?{stories:r}:{error:'Aisi koi kahani nahi mili'}; }
+  if(name==='story_draft'){ const f=storyDraft(a), bad=_storyValidate(f); if(bad) return {error:bad};
+    const m=document.querySelector('.modal-bg'); if(m)m.remove(); _ag=null;   // kahani 1-2 min leti hai — Saathi band, Story Maker khud banata hai
+    story.form=f; story.res=null; openStories('make'); _storyGenerate(f); return {ok:true}; }
   if(name==='attendance'){ const d=a.date||today(), who=(a.name||'').trim().toLowerCase();
     if(who==='all'||who==='sab'||who==='team'){ if(!canViewAllHA()) return {error:'Poori team ki attendance sirf admin dekh sakte hain'};
       const rows=(await db.collection('attendance').where('date','==',d).get()).docs.map(x=>x.data());
@@ -5039,6 +5044,18 @@ function _stLibCard(s){
       <button class="btn ghost" onclick="openStory('${esc(s.id)}')">📖</button>
     </div></div>`;
 }
+// Saathi: saved kahani dhoondho (shabd → title/tag/summary/situation/kisne). id do to wahi kahani, text 1500 tak.
+const _ST_STOP=['kahani','kahaniya','story','wali','wala','koi','sunao','batao','dikhao','mujhe','hai'];
+function storyFind(list,q,id){ const row=s=>({id:s.id,title:s.title||'',tags:s.tags||[],summary:s.summary||'',status:s.status||'',by:storyMaker(s)});
+  if(id){ const s=(list||[]).find(x=>x.id===id); return s?[Object.assign(row(s),{audience:s.audience||'',text:String(s.text||'').slice(0,1500)})]:[]; }
+  const w=String(q||'').toLowerCase().split(/\s+/).filter(x=>x.length>=3&&!_ST_STOP.includes(x));
+  if(!w.length) return (list||[]).slice(0,5).map(row);
+  return (list||[]).map(s=>{ const h=[s.title,(s.tags||[]).join(' '),s.summary,s.situation,storyMaker(s)].join(' ').toLowerCase(); return [w.filter(x=>h.includes(x)).length,s]; })
+    .filter(x=>x[0]>0).sort((a,b)=>b[0]-a[0]).slice(0,5).map(x=>row(x[1])); }
+// Saathi: boli hui baat → Story Maker ka form (galat choice par default)
+function storyDraft(a){ const ok=(arr,v,d)=>arr.some(x=>x[0]===v)?v:d, aud=ok(STORY_AUD,a.audience,'customer');
+  return Object.assign({},story.form,{ audience:aud, length:ok(STORY_LEN,a.length,'3m'), style:ok(STORY_STYLE,a.style,'emotional'),
+    purpose:String(a.purpose||'').trim(), situation:String(a.situation||'').trim(), goal:String(a.goal||'').trim()||STORY_CTA[aud], incident:'', draft:'', colony:'' }); }
 // ── /STORY ──
 // ── AI CRM ──  (AI Gateway: crm_draft / crm_reply_analyze — Plot CRM login se, key server pe)
 const GATEWAY_URL = 'https://script.google.com/macros/s/AKfycbwz71omYbmbjrg3ykIu2Zv4w984mMA6IcjOSkzRpPF2q35bYeNHARL661EW-8r4uyJL_w/exec';
