@@ -1216,21 +1216,26 @@ function agentTurn(p) {
   var noTools = round >= 4;   // bahut tool-rounds ho gaye -> ab seedha jawab do (infinite loop na ho)
 
   var full = [{ role: 'system', content: _agentSystem() }].concat(msgs);
-  var t1 = Date.now(), r = _openaiTools(oai, full, noTools, 'none'); ms.llm = Date.now() - t1;
+  var t1 = Date.now(), r = _openaiTools(oai, full, noTools, 'none'); ms.llm = Date.now() - t1; ms.tries = _LLM_TRIES;
   var msg = (r.choices && r.choices[0] && r.choices[0].message) || { content: '' };
 
   // Client apni history khud rakhta hai — server sirf toolCalls / reply lautata hai.
   if (!noTools && msg.tool_calls && msg.tool_calls.length) {
-    var tc = msg.tool_calls.map(function (t) {
-      return { id: t.id, name: (t.function && t.function.name) || '', args: (t.function && t.function.arguments) || '{}' };
-    });
+    var tc = msg.tool_calls.map(_agTc);
     return { transcript: transcript, toolCalls: tc, ms: ms };
   }
   var reply = msg.content || 'Haan, bataiye?';
-  var t2 = Date.now(), audio = _sarvamTTS(sarvam, reply); ms.tts = Date.now() - t2;
+  var audio = _sarvamTTS(sarvam, reply, ms);
   return { transcript: transcript, reply: reply, audio: audio, ms: ms };
 }
 
+// ── SAATHI ── history saaf, prompt, tools, LLM body (tests/saathi.test.cjs)
+// Gemini tool call → app ke liye. extra = Gemini ka thought_signature — agli call me wapas na gaya to Gemini 400 deta hai.
+function _agTc(t) {
+  var o = { id: t.id, name: (t.function && t.function.name) || '', args: (t.function && t.function.arguments) || '{}' };
+  if (t.extra_content) o.extra = t.extra_content;
+  return o;
+}
 // OpenAI/OpenRouter strict hai: har 'tool' message ke theek pehle 'tool_calls' wali
 // assistant message honi chahiye. Round-trip me kabhi kuch toot jaye to yahan saaf kar dete hain.
 function _agentSan(msgs) {
@@ -1247,7 +1252,10 @@ function _agentSan(msgs) {
       var a = { role: 'assistant', content: (m.content == null ? '' : m.content) };
       if (m.tool_calls && m.tool_calls.length) {
         a.tool_calls = m.tool_calls.map(function (t) {
-          return { id: t.id, type: 'function', function: { name: (t.function && t.function.name) || '', arguments: (t.function && t.function.arguments) || '{}' } };
+          var x = { id: t.id, type: 'function', function: { name: (t.function && t.function.name) || '', arguments: (t.function && t.function.arguments) || '{}' } };
+          // thought_signature; purani save chat me nahi hota -> Google ka bataya 'skip' signature
+          x.extra_content = t.extra_content || { google: { thought_signature: 'skip_thought_signature_validator' } };
+          return x;
         });
       }
       out.push(a);
@@ -1258,9 +1266,9 @@ function _agentSan(msgs) {
   return out;
 }
 
-// ── SAATHI ── prompt + tools + LLM body (tests/saathi.test.cjs)
 // Pehla = Saathi ka model (FREE Gemini, badalna ho to yahan). 2.5 busy (503) ho to agla; Google koi model band kare (404) to bhi agla.
 // (gemini-2.0-flash Dec 2026 me band hua — isliye 'gemini-flash-latest' jo Google khud naya rakhta hai)
+var _LLM_TRIES = 0;   // pichhli LLM call me kitni koshish lagi (1 = seedha, zyada = busy / backup)
 var SAATHI_MODELS = ['gemini-2.5-flash', 'gemini-flash-latest', 'gemini-2.5-flash-lite'];
 function _agentSystem() {
   return [
@@ -1354,10 +1362,11 @@ function _llmBody(model, messages, noTools, effort) {
 }
 function _openaiTools(key, messages, noTools, effort) {
   // 503/429 (overload) pe retry + doosre model pe fallback — Saathi atak na jaye.
-  var models = SAATHI_MODELS, last = '';
+  var models = SAATHI_MODELS, last = ''; _LLM_TRIES = 0;
   for (var m = 0; m < models.length; m++) {
     for (var attempt = 0; attempt < 2; attempt++) {
       var body = _llmBody(models[m], messages, noTools, effort);
+      _LLM_TRIES++;
       var res = UrlFetchApp.fetch(OPENAI_URL, {
         method: 'post', contentType: 'application/json', muteHttpExceptions: true,
         headers: { Authorization: 'Bearer ' + key },
@@ -1415,14 +1424,15 @@ function _speakable(key, text) {
   return text;
 }
 
-function _sarvamTTS(key, text) {
-  var t = _speakable(key, String(text || '').slice(0, 1400)).slice(0, 2400); if (!t) return '';
+function _sarvamTTS(key, text, ms) {   // ms (optional): say = Roman→Hindi, tts = sirf awaaz banana
+  var t0 = Date.now(), t = _speakable(key, String(text || '').slice(0, 1400)).slice(0, 2400); if (ms) ms.say = Date.now() - t0; if (!t) return '';
   var res = UrlFetchApp.fetch('https://api.sarvam.ai/text-to-speech', {
     method: 'post', contentType: 'application/json', muteHttpExceptions: true,
     headers: { 'api-subscription-key': key },
     payload: JSON.stringify({ text: t, language_code: 'hi-IN', model: SARVAM_TTS_MODEL,
       speaker: SARVAM_TTS_SPEAKER, speech_sample_rate: 22050, output_audio_codec: 'mp3' })
   });
+  if (ms) ms.tts = Date.now() - t0 - ms.say;
   if (res.getResponseCode() !== 200) throw new Error('Sarvam TTS ' + res.getResponseCode() + ': ' + res.getContentText());
   return (JSON.parse(res.getContentText()).audios || []).join('');
 }

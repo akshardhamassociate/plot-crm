@@ -1450,11 +1450,11 @@ async function agSend(audioUrl){
     const r=await _jsonp(url);
     if(!_ag) return;
     if(!r||r.error){ _ag.busy=false; _agMic(false); _agStatus(''); _agSay('(dikkat: '+((r&&r.error)||'network')+')'); return; }
-    const tm=_ag.tm; if(tm&&r.ms){ tm.stt+=r.ms.stt||0; tm.llm+=r.ms.llm||0; tm.tts+=r.ms.tts||0; tm.n++; }
+    const tm=_ag.tm; if(tm&&r.ms){ tm.stt+=r.ms.stt||0; tm.llm+=r.ms.llm||0; tm.tts+=(r.ms.tts||0)+(r.ms.say||0); tm.n++; }
     if(r.transcript){ _agUser(r.transcript); _ag.msgs.push({role:'user',content:r.transcript}); }
     if(r.toolCalls && r.toolCalls.length){
       // assistant(tool_calls) message HUM banate hain (r.toolCalls se) — ids kabhi mismatch nahi honge
-      _ag.msgs.push({role:'assistant',content:'',tool_calls:r.toolCalls.map(tc=>({id:tc.id,type:'function',function:{name:tc.name,arguments:tc.args||'{}'}}))});
+      _ag.msgs.push(agTcMsg(r.toolCalls));
       _agStatus('Data dekh raha hoon…');
       for(const tc of r.toolCalls){
         let res; try{ res=await _agTool(tc.name, JSON.parse(tc.args||'{}')); }catch(e){ res={error:String(e&&e.message||e)}; }
@@ -1492,6 +1492,8 @@ function fzLeads(q,list){ q=String(q||'').trim(); if(!q) return []; const lq=q.t
 // "⏱ 6.2 sec · sun 1.1 · soch 2.4 (2 baar) · bol 0.9 · baaki 1.8" — baaki = net + Apps Script + app ke tool
 function agTimeLine(tm,now){ const f=x=>(x/1000).toFixed(1), tot=now-tm.t0, rest=Math.max(0,tot-tm.stt-tm.llm-tm.tts);
   return '⏱ '+f(tot)+' sec'+(tm.stt?' · sun '+f(tm.stt):'')+' · soch '+f(tm.llm)+(tm.n>1?' ('+tm.n+' baar)':'')+' · bol '+f(tm.tts)+' · baaki '+f(rest); }
+// assistant(tool_calls) message HUM banate hain; extra = Gemini ka thought_signature, wapas bhejna zaroori (warna 400)
+function agTcMsg(tcs){ return {role:'assistant',content:'',tool_calls:tcs.map(tc=>Object.assign({id:tc.id,type:'function',function:{name:tc.name,arguments:tc.args||'{}'}},tc.extra?{extra_content:tc.extra}:{}))}; }
 // ── /FUZZY ──
 // Tools — app ke live data pe chalte hain
 async function _agTool(name,a){

@@ -51,6 +51,19 @@ test('agTimeLine: kis step me kitna time', () => {
   A.equal(c.agTimeLine({ t0: 0, stt: 1100, llm: 2400, tts: 900, n: 2 }, 6200), '⏱ 6.2 sec · sun 1.1 · soch 2.4 (2 baar) · bol 0.9 · baaki 1.8');
   A.equal(c.agTimeLine({ t0: 0, stt: 0, llm: 1000, tts: 500, n: 1 }, 2000), '⏱ 2.0 sec · soch 1.0 · bol 0.5 · baaki 0.5');
 });
+test('thought_signature: Gemini ka signature tool call ke saath aage-peeche jaye (warna doosri call 400)', () => {
+  const sig = { google: { thought_signature: 'SIG123' } };
+  const tc = J(g._agTc({ id: 'c1', type: 'function', function: { name: 'list_leads', arguments: '{"kind":"due_today"}' }, extra_content: sig }));
+  A.deepEqual(tc, { id: 'c1', name: 'list_leads', args: '{"kind":"due_today"}', extra: sig });
+  A.deepEqual(J(g._agTc({ id: 'c2', function: { name: 'x' } })), { id: 'c2', name: 'x', args: '{}' }, 'signature na ho to field hi nahi');
+  const m = J(c.agTcMsg([tc]));
+  A.deepEqual(m, { role: 'assistant', content: '', tool_calls: [{ id: 'c1', type: 'function', function: { name: 'list_leads', arguments: '{"kind":"due_today"}' }, extra_content: sig }] });
+  const back = J(g._agentSan([{ role: 'user', content: 'hi' }, m, { role: 'tool', tool_call_id: 'c1', content: '{}' }]));
+  A.deepEqual(back[1].tool_calls[0].extra_content, sig, '_agentSan signature na giraye');
+  A.equal(J(g._agentSan([m]))[0].tool_calls[0].extra_content.google.thought_signature, 'SIG123');
+  const old = J(g._agentSan([{ role: 'assistant', content: '', tool_calls: [{ id: 'z', function: { name: 'my_plate', arguments: '{}' } }] }]));
+  A.equal(old[0].tool_calls[0].extra_content.google.thought_signature, 'skip_thought_signature_validator', 'purani save chat (bina signature) bhi chale');
+});
 test('_llmBody: 2.5 flash par sochna band (tez), purane model par nahi bhejo', () => {
   const m = [{ role: 'user', content: 'hi' }];
   const a = g._llmBody('gemini-2.5-flash', m, false, 'none');
