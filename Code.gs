@@ -212,6 +212,14 @@ function doPost(e) {
     return ContentService.createTextOutput(JSON.stringify(mpHandle_(email, body.action, body.data || {}))).setMimeType(ContentService.MimeType.JSON);
   }
 
+  if (body.type === 'stt') {   // lock nahi chahiye — kuch likhta nahi
+    let out;
+    try { const k = PropertiesService.getScriptProperties().getProperty('SARVAM_KEY'); if (!k) throw new Error('SARVAM_KEY set nahi hai — Admin se kaho.');
+      out = { ok: true, data: { text: sttOnly_((body.record || {}).url, function (u) { return _sarvamSTT(k, u, 'translit'); }) } }; }
+    catch (er) { out = { ok: false, error: er.message }; }
+    return ContentService.createTextOutput(JSON.stringify(out)).setMimeType(ContentService.MimeType.JSON);
+  }
+
   // Call audit — lock se pehle: AI 20-40 sec leta hai, tab tak baaki team ke save ruk jaate
   if (body.type === 'audit') {
     let out;
@@ -1321,13 +1329,25 @@ function _openaiTools(key, messages, noTools) {
   throw new Error(last);
 }
 
-function _sarvamSTT(key, audioUrl) {
+// ── MIC ── har text box ka 🎤: sirf awaaz → text. Kuch save nahi hota.
+function sttOnly_(url, stt) {
+  url = String(url || '').trim();
+  if (!/^https:\/\/res\.cloudinary\.com\//.test(url)) throw new Error('Ye awaaz ka link nahi chalega — dobara bolo.');
+  return String(stt(url) || '').trim();
+}
+// ── /MIC ──
+
+// mode 'translit' = Roman (Hinglish) me likha; Sarvam mana kare to bina mode dobara
+function _sarvamSTT(key, audioUrl, mode) {
   var a = UrlFetchApp.fetch(audioUrl, { muteHttpExceptions: true, followRedirects: true });
   if (a.getResponseCode() !== 200) throw new Error('audio fetch fail ' + a.getResponseCode());
-  var res = UrlFetchApp.fetch('https://api.sarvam.ai/speech-to-text', {
-    method: 'post', muteHttpExceptions: true, headers: { 'api-subscription-key': key },
-    payload: { file: a.getBlob().setName('rec.webm'), model: SARVAM_STT_MODEL, language_code: 'hi-IN' }
-  });
+  var send = function (m) {
+    var pl = { file: a.getBlob().setName('rec.webm'), model: SARVAM_STT_MODEL, language_code: 'hi-IN' };
+    if (m) pl.mode = m;
+    return UrlFetchApp.fetch('https://api.sarvam.ai/speech-to-text', { method: 'post', muteHttpExceptions: true, headers: { 'api-subscription-key': key }, payload: pl });
+  };
+  var res = send(mode);
+  if (mode && res.getResponseCode() === 400) res = send('');
   if (res.getResponseCode() !== 200) throw new Error('Sarvam STT ' + res.getResponseCode() + ': ' + res.getContentText());
   return (JSON.parse(res.getContentText()).transcript) || '';
 }

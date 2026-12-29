@@ -373,6 +373,24 @@ test('agTaskRows (Saathi): sirf baaki kaam, deadline nikli ho to kitne din late'
     { id: 's2', title: 'Banner', type: 'assigned', due: '2026-12-22', late: 0 }]);
 });
 
+test('tkKraBoard: har insaan ke KRA/KPI is period ke haal ke saath, EXECS ke kram me', () => {
+  const R = (o) => Object.assign({ type: 'routine', status: 'open', start: '2026-12-01' }, o);
+  const all = [
+    R({ id: 'a', title: 'Daily report', freq: 'daily', owner: 'Sunil', ownerKey: 'sunil', done: { '2026-12-19': { proof: 'x' } } }),
+    R({ id: 'b', title: 'Site photo', freq: 'daily', owner: 'Sunil', ownerKey: 'sunil', miss: { '2026-12-19': { rm: 'barish' } } }),
+    R({ id: 'c', title: 'Weekly call review', freq: 'weekly', owner: 'Sunil', ownerKey: 'sunil', done: { '2026-12-14': { proof: 'x', date: '2026-12-15' } } }),
+    R({ id: 'd', title: 'Mahine ka hisaab', freq: 'monthly', owner: 'Luv', ownerKey: 'luv' }),
+    R({ id: 'e', title: 'Band KRA', freq: 'daily', owner: 'Luv', ownerKey: 'luv', status: 'cancelled' }),
+    { id: 'f', type: 'self', title: 'Apna kaam', owner: 'Luv', ownerKey: 'luv', status: 'open' },
+    R({ id: 'g', title: 'Naya KRA', freq: 'daily', owner: 'Zeba', ownerKey: 'zeba' }),
+  ];
+  const b = JSON.parse(JSON.stringify(c.tkKraBoard(all, ['Luv', 'Sunil'], '2026-12-19')));
+  A.deepEqual(b.map(x => x.name), ['Luv', 'Sunil', 'Zeba'], 'EXECS pehle, baaki baad me');
+  const s = b[1];
+  A.equal(s.total, 3); A.equal(s.done, 2, 'weekly is hafte hua to hafte bhar done');
+  A.deepEqual(s.items.map(i => [i.t.id, i.st, i.rm]), [['a', 'done', ''], ['b', 'notdone', 'barish'], ['c', 'done', '']]);
+  A.deepEqual(b[0].items.map(i => [i.t.id, i.st]), [['d', '']], 'cancelled aur non-routine bahar');
+});
 (async () => {
   let fail = 0;
   for (const [n, f] of tests) { try { await f(); console.log('✓', n); } catch (e) { fail++; console.log('✗', n, '\n ', e.message); } }

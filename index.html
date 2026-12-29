@@ -249,6 +249,12 @@
     display:flex;align-items:center;gap:8px}
   .fab:active{transform:translateX(-50%) scale(.96)}
 
+  #micFab{position:fixed;z-index:1000;width:28px;height:28px;display:none;align-items:center;justify-content:center;padding:0;border:1px solid var(--line,#e2e8f0);border-radius:50%;background:#fff;font-size:13px;line-height:1;cursor:pointer;opacity:.85}
+  #micFab.rec{background:#dc2626;border-color:#dc2626;color:#fff;opacity:1;animation:micP 1.2s ease-in-out infinite}
+  #micFab.busy{opacity:.6;cursor:wait}
+  @keyframes micP{50%{box-shadow:0 0 0 6px rgba(220,38,38,.18)}}
+  @media(prefers-reduced-motion:reduce){#micFab.rec{animation:none}}
+  .mic-on{padding-right:38px!important}
   .modal-bg{position:fixed;inset:0;background:rgba(15,23,42,.55);z-index:120;display:flex;
     align-items:flex-end;justify-content:center;animation:fade .18s ease}
   .modal{background:#fff;width:100%;max-width:560px;max-height:93dvh;overflow-y:auto;
@@ -960,6 +966,64 @@ async function uploadBlob(blob, name){
     const res=await fetch(`https://api.cloudinary.com/v1_1/${CLOUDINARY.cloud}/auto/upload`,{method:'POST',body:fd});
     const data=await res.json(); return data.secure_url||'';
   }catch(e){ return ''; }
+}
+// ── MIC ── har text box me chhota 🎤: bolo → likha hua text cursor par (Sarvam, Saathi wali key)
+const MIC_SKIP=['pa_task','ag_text','ai_text'];   // inke paas apna mic pehle se hai
+function micWants(el){
+  if(!el||el.readOnly||el.disabled||(el.dataset&&el.dataset.nomic!=null)||MIC_SKIP.includes(el.id)) return false;
+  return el.tagName==='TEXTAREA'||(el.tagName==='INPUT'&&['text','search'].includes(String(el.type||'text').toLowerCase()));
+}
+function micInsert(v,s,e,t){
+  t=String(t||'').trim(); if(!t) return {value:v,pos:e};
+  const a=v.slice(0,s), b=v.slice(e), pre=a&&!/\s$/.test(a)?' ':'', post=b&&!/^\s/.test(b)?' ':'';
+  return {value:a+pre+t+post+b, pos:(a+pre+t).length};
+}
+// ── /MIC ──
+const _mic={el:null,rec:null,busy:false,btn:null};
+function _micBtn(){
+  if(_mic.btn) return _mic.btn;
+  const b=document.createElement('button'); b.type='button'; b.id='micFab'; b.tabIndex=-1; b.textContent='🎤'; b.title='Bol ke likho'; b.setAttribute('aria-label','Bol ke likho');
+  ['pointerdown','mousedown'].forEach(k=>b.addEventListener(k,e=>e.preventDefault()));   // box ka focus / keyboard na jaye
+  b.addEventListener('click',micToggle); document.body.appendChild(b); return _mic.btn=b;
+}
+function _micPlace(){
+  const b=_mic.btn, el=_mic.el; if(!b) return;
+  const r=el&&el.isConnected?el.getBoundingClientRect():null;
+  if(!r||!r.width){ if(!_mic.rec&&!_mic.busy) b.style.display='none'; return; }
+  b.style.display='flex'; b.style.left=(r.right-32)+'px'; b.style.top=(el.tagName==='TEXTAREA'?r.bottom-32:r.top+(r.height-28)/2)+'px';
+}
+function _micHide(){ if(_mic.rec||_mic.busy) return; if(_mic.el) _mic.el.classList.remove('mic-on'); if(_mic.btn) _mic.btn.style.display='none'; }
+document.addEventListener('focusin',e=>{ if(_mic.rec||_mic.busy||!micWants(e.target)) return; _micHide(); _mic.el=e.target; _mic.el.classList.add('mic-on'); _micBtn(); _micPlace(); });
+document.addEventListener('focusout',()=>setTimeout(()=>{ const a=document.activeElement; if(a!==_mic.el&&a!==_mic.btn) _micHide(); },150));
+addEventListener('scroll',_micPlace,true); addEventListener('resize',_micPlace);
+async function micText(url){
+  const r=await fetch(AUDIT_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({type:'stt',record:{url},idt:await _idt()})});
+  const j=await r.json(); if(!j.ok) throw new Error(j.error||'Server se jawab nahi aaya'); return (j.data&&j.data.text)||'';
+}
+async function micToggle(){
+  const b=_mic.btn, el=_mic.el; if(_mic.busy||!el) return;
+  if(_mic.rec){ _mic.rec.stop(); return; }
+  if(!window.MediaRecorder||!navigator.mediaDevices){ toast('Is phone me recording nahi chalti'); return; }
+  let stream;
+  try{ stream=await navigator.mediaDevices.getUserMedia({audio:true}); }catch(e){ toast('Mic nahi mila — settings me Microphone allow karo'); return; }
+  const chunks=[], rec=new MediaRecorder(stream); _mic.rec=rec;
+  const cap=setTimeout(()=>{ if(rec.state==='recording') rec.stop(); },60000);   // 1 minute tak
+  rec.ondataavailable=e=>{ if(e.data&&e.data.size) chunks.push(e.data); };
+  rec.onstop=async()=>{
+    clearTimeout(cap); stream.getTracks().forEach(t=>t.stop()); _mic.rec=null; _mic.busy=true; b.className='busy'; b.textContent='…';
+    try{
+      const url=await uploadBlob(new Blob(chunks,{type:(chunks[0]&&chunks[0].type)||'audio/webm'}),'mic_'+Date.now()+'.webm');
+      if(!url) throw new Error('Awaaz upload nahi hui — net dekho, dobara bolo');
+      const text=await micText(url); if(!text.trim()) throw new Error('Kuch sunai nahi diya — dobara bolo');
+      if(el.isConnected){
+        const n=el.value.length, s=el.selectionStart==null?n:el.selectionStart, en=el.selectionEnd==null?n:el.selectionEnd, o=micInsert(el.value,s,en,text);
+        el.value=o.value; try{ el.setSelectionRange(o.pos,o.pos); }catch(_){}
+        el.dispatchEvent(new Event('input',{bubbles:true})); el.focus();
+      }
+    }catch(e){ toast(e.message||'Mic nahi chala'); }
+    _mic.busy=false; b.className=''; b.textContent='🎤'; _micPlace();
+  };
+  rec.start(); b.className='rec'; b.textContent='⏹';
 }
 async function uploadFile(inputId){                // uploads to Cloudinary, returns a playable URL
   const fl = document.getElementById(inputId).files[0];
@@ -2934,6 +2998,16 @@ function hudMirrorTasks(list,d,oldRows){ const have=new Set(list.map(t=>_tkNorm(
 function hudOrphans(oldRows,list){ const have=new Set(list.map(t=>_tkNorm(t.title)));
   return (oldRows||[]).filter(r=>r&&String(r.t||'').trim()&&r.st!=='done'&&!have.has(_tkNorm(r.t))).map(r=>String(r.t).trim()); }
 // jiske kaam pending hain: team ke order me, har bande ki list (routine pehle, phir sabse paas deadline) + late ginti
+// Admin: sabke KRA/KPI (routine) — is period (din / hafta / mahina) me hua ya nahi
+function tkKraBoard(all,names,d){
+  const R={daily:0,weekly:1,monthly:2}, by={};
+  all.filter(t=>t.type==='routine'&&t.status!=='cancelled').forEach(t=>{ (by[t.ownerKey]=by[t.ownerKey]||{name:t.owner,items:[]}).items.push(t); });
+  const keys=names.map(n=>n.toLowerCase()).filter(k=>by[k]).concat(Object.keys(by).filter(k=>!names.some(n=>n.toLowerCase()===k)).sort());
+  return keys.map(k=>{ const g=by[k], items=g.items.slice().sort((a,b)=>(a.freq in R?R[a.freq]:3)-(b.freq in R?R[b.freq]:3)).map(t=>{
+      const x=t.done&&t.done[tkPeriod(t.freq,d)], m=t.miss&&t.miss[d];
+      return {t, st:x?'done':m?'notdone':'', rm:!x&&m?m.rm||'':''}; });
+    return {name:g.name, items, done:items.filter(i=>i.st==='done').length, total:items.length}; });
+}
 function tkReminders(all,names,d){
   const owners=[...new Set(all.map(t=>t.owner).filter(Boolean))];
   return names.filter(n=>owners.includes(n)).concat(owners.filter(n=>!names.includes(n)))
@@ -3076,10 +3150,11 @@ function tasksHTML(){
   const d=today(), me=_tkMe().toLowerCase(), team=canViewAllHA();
   const pend=tk.all.filter(t=>tkIsPending(t,d)), left=t=>t.due?_tkDiff(d,t.due):1e9;
   const given=pend.filter(t=>t.byKey===me&&t.ownerKey!==me&&t.type!=='routine').sort((a,b)=>left(a)-left(b));
-  const tab=team?tk.tab:'mine';
+  const tab=team?(tk.tab==='kra'&&!isAdmin()?'team':tk.tab):'mine';
   let body;
   if(tk.err) body=`<div class="empty" style="color:#b91c1c">${esc(tk.err)}</div>`;
   else if(!tk.loaded) body=`<div class="empty">Load ho raha…</div>`;
+  else if(tab==='kra') body=tkKraHTML(d);
   else if(tab==='mine') body=`
     ${!me?`<div class="empty">Pehle Huddle me apna naam chuno.</div>`:''}
     <div class="card" style="padding:12px 14px;margin-bottom:12px"><div class="tiny" style="color:var(--ink)">Apne aaj ke kaam (Done / Nahi hua) <b>Huddle</b> me hain.</div>
@@ -3103,10 +3178,22 @@ function tasksHTML(){
     <div class="page-title">✅ Tasks</div>
     <div class="page-sub">Kisi ko kaam do, aur dekho kisne kya band kiya.</div>
     <div class="row" style="justify-content:space-between;align-items:center;gap:8px;margin:12px 0;flex-wrap:wrap">
-      ${team?`<span class="att-seg"><button class="${tab==='mine'?'on':''}" onclick="tk.tab='mine';render()">Maine diye (${given.length})</button><button class="${tab==='team'?'on':''}" onclick="tk.tab='team';render()">Team (${pend.length})</button></span>`:'<span></span>'}
+      ${team?`<span class="att-seg"><button class="${tab==='mine'?'on':''}" onclick="tk.tab='mine';render()">Maine diye (${given.length})</button><button class="${tab==='team'?'on':''}" onclick="tk.tab='team';render()">Team (${pend.length})</button>${isAdmin()?`<button class="${tab==='kra'?'on':''}" onclick="tk.tab='kra';render()">KRA / KPI</button>`:''}</span>`:'<span></span>'}
       <button class="btn sm" onclick="tkNewOpen()">${IC.add} Naya kaam</button></div>
     ${body}
   </div>`;
+}
+function tkKraHTML(d){
+  const b=tkKraBoard(tk.all,EXECS,d), ic={done:'✅',notdone:'❌','':'⏳'};
+  if(!b.length) return `<div class="empty">Abhi koi KRA / KPI nahi. Team tab me "🔄 KRA Sheet se sync" dabao.</div>`;
+  const all=b.reduce((a,p)=>a+p.total,0), dn=b.reduce((a,p)=>a+p.done,0);
+  return `<div class="tiny" style="margin:0 0 10px">Team: <b>${dn}/${all}</b> hue · Roz wale aaj ke, hafte wale is hafte ke, mahine wale is mahine ke.</div>`
+    +b.map(p=>`<details class="card" style="padding:12px 14px;margin-bottom:9px"><summary style="display:flex;align-items:center;gap:8px;cursor:pointer;list-style:none">
+      <b class="grow">${esc(p.name)}</b><span class="tiny"><b style="color:${p.done===p.total?'#15803d':'var(--ink)'}">${p.done}/${p.total}</b> hue</span></summary>
+      <div style="margin-top:6px">${p.items.map(i=>{ const x=tkSplitTitle(i.t.title);
+        return `<div style="display:flex;gap:9px;align-items:flex-start;padding:8px 0;border-top:1px solid #eef2f7"><span aria-hidden="true">${ic[i.st]}</span>
+          <div class="grow" style="min-width:0"><div style="font-size:.9rem">${esc(x.rest)}</div>
+          <div class="tiny">${esc([x.pre,TK_FREQ[i.t.freq]||'',i.st==='done'?'Hua':i.st==='notdone'?'Nahi hua'+(i.rm?': '+i.rm:''):'Baaki'].filter(Boolean).join(' · '))}</div></div></div>`; }).join('')}</div></details>`).join('');
 }
 function tkNewOpen(){
   const adm=isAdmin();
