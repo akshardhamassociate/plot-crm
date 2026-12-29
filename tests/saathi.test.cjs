@@ -3,7 +3,7 @@ const fs = require('fs'), vm = require('vm'), path = require('path'), A = requir
 const slice = (f, tag) => { const s = fs.readFileSync(path.join(__dirname, '..', f), 'utf8'), a = s.indexOf('// ── ' + tag + ' ──'), b = s.indexOf('// ── /' + tag + ' ──');
   if (a < 0 || b < 0) throw new Error(tag + ' block markers not found in ' + f); return s.slice(a, b); };
 const c = { console, String, Math, Array, JSON }; vm.createContext(c); vm.runInContext(slice('index.html', 'FUZZY'), c);
-const g = { console, String, JSON, Date, Utilities: { formatDate: () => '2026-12-29, Tuesday' } }; vm.createContext(g); vm.runInContext(slice('Code.gs', 'SAATHI'), g);
+const g = { console, String, JSON, Date, Utilities: { formatDate: () => '2026-12-29, Tuesday', sleep: () => {} }, OPENAI_URL: 'https://llm.test' }; vm.createContext(g); vm.runInContext(slice('Code.gs', 'SAATHI'), g);
 const J = x => JSON.parse(JSON.stringify(x));
 
 const tests = []; const test = (n, f) => tests.push([n, f]);
@@ -58,6 +58,17 @@ test('_llmBody: 2.5 flash par sochna band (tez), purane model par nahi bhejo', (
   A.equal(g._llmBody('gemini-2.0-flash', m, false, 'none').reasoning_effort, undefined);
   A.equal(g._llmBody('gemini-2.5-flash', m, false).reasoning_effort, undefined, 'My Plate audit ka sochna waisa hi');
   A.equal(g._llmBody('gemini-2.5-flash', m, true, 'none').tools, undefined);
+});
+test('_openaiTools: busy (503) ya band model (404) par agla backup; 400 par seedha error', () => {
+  const run = codes => { const sent = []; g.UrlFetchApp = { fetch: (u, o) => { const b = JSON.parse(o.payload); sent.push(b.model);
+      const code = codes.shift(); return { getResponseCode: () => code, getContentText: () => code === 200 ? '{"ok":1}' : 'err' + code }; } };
+    let out; try { out = g._openaiTools('k', [], true); } catch (e) { out = e.message; } return { out, sent }; };
+  let r = run([503, 503, 200]);
+  A.deepEqual(r.sent, ['gemini-2.5-flash', 'gemini-2.5-flash', 'gemini-flash-latest']); A.equal(r.out.ok, 1);
+  r = run([404, 200]); A.deepEqual(r.sent, ['gemini-2.5-flash', 'gemini-flash-latest']); A.equal(r.out.ok, 1);
+  r = run([503, 503, 404, 200]); A.equal(r.sent[3], 'gemini-2.5-flash-lite'); A.equal(r.out.ok, 1);
+  r = run([400]); A.deepEqual(r.sent, ['gemini-2.5-flash']); A.match(r.out, /LLM 400/);
+  A.ok(!g.SAATHI_MODELS.includes('gemini-2.0-flash'), 'band ho chuka model list me nahi');
 });
 test('_agentSystem: gaon ki boli, andaza + ek sawal, naam Roman me, kaam ka hisaab', () => {
   const s = g._agentSystem();

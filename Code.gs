@@ -1188,8 +1188,6 @@ function backfillHuddle(){
  *         Test: testAgentTTS()
  * ============================================================
  */
-var OPENAI_MODEL    = 'gemini-2.5-flash';   // Gemini model — FREE tier (badalna ho to yahan)
-var OPENAI_FALLBACK = 'gemini-2.0-flash';   // 2.5 pe load/503 ho to isko try karo
 var OPENAI_URL   = 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions';  // Google Gemini ka OpenAI-compatible endpoint
 var SARVAM_STT_MODEL = 'saaras:v4';
 var SARVAM_TTS_MODEL = 'bulbul:v3';
@@ -1261,6 +1259,9 @@ function _agentSan(msgs) {
 }
 
 // ── SAATHI ── prompt + tools + LLM body (tests/saathi.test.cjs)
+// Pehla = Saathi ka model (FREE Gemini, badalna ho to yahan). 2.5 busy (503) ho to agla; Google koi model band kare (404) to bhi agla.
+// (gemini-2.0-flash Dec 2026 me band hua — isliye 'gemini-flash-latest' jo Google khud naya rakhta hai)
+var SAATHI_MODELS = ['gemini-2.5-flash', 'gemini-flash-latest', 'gemini-2.5-flash-lite'];
 function _agentSystem() {
   return [
     'Tum "Saathi" ho — Akshardham Associates (Jhalawar me plot/zameen bechne wali real-estate company) ke Plot-CRM app ke andar ka voice assistant.',
@@ -1351,11 +1352,9 @@ function _llmBody(model, messages, noTools, effort) {
   if (effort && /2\.5/.test(model)) body.reasoning_effort = effort;
   return body;
 }
-// ── /SAATHI ──
-
 function _openaiTools(key, messages, noTools, effort) {
   // 503/429 (overload) pe retry + doosre model pe fallback — Saathi atak na jaye.
-  var models = [OPENAI_MODEL, OPENAI_FALLBACK], last = '';
+  var models = SAATHI_MODELS, last = '';
   for (var m = 0; m < models.length; m++) {
     for (var attempt = 0; attempt < 2; attempt++) {
       var body = _llmBody(models[m], messages, noTools, effort);
@@ -1367,6 +1366,7 @@ function _openaiTools(key, messages, noTools, effort) {
       var code = res.getResponseCode();
       if (code === 200) return JSON.parse(res.getContentText());
       last = 'LLM ' + code + ': ' + res.getContentText();
+      if (code === 404) break;   // ye model band ho gaya -> seedha agla model
       if (code === 503 || code === 429) { Utilities.sleep(1500); continue; }  // overload -> thodi der ruk ke dobara
       throw new Error(last);   // non-transient (400/401/etc.) -> seedha batao
     }
@@ -1374,6 +1374,7 @@ function _openaiTools(key, messages, noTools, effort) {
   }
   throw new Error(last);
 }
+// ── /SAATHI ──
 
 // ── MIC ── har text box ka 🎤: sirf awaaz → text. Kuch save nahi hota.
 function sttOnly_(url, stt) {
@@ -1427,7 +1428,7 @@ function _sarvamTTS(key, text) {
 }
 
 // Apps Script editor me Run: gaon ki boli ke vaakya Saathi ko do — kaunsa tool chuna + kitna time. Kuch save nahi hota.
-// Gemini aur Claude ki tulna ke liye yahi chalana (OPENAI_MODEL badal ke).
+// Gemini aur Claude ki tulna ke liye yahi chalana (SAATHI_MODELS ka pehla badal ke).
 function testSaathiBoli() {
   var key = PropertiesService.getScriptProperties().getProperty('GEMINI_KEY'); if (!key) { Logger.log('GEMINI_KEY set nahi'); return; }
   var ok = 0, tot = 0;
