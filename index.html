@@ -1494,6 +1494,9 @@ function agTimeLine(tm,now){ const f=x=>(x/1000).toFixed(1), tot=now-tm.t0, rest
   return '⏱ '+f(tot)+' sec'+(tm.stt?' · sun '+f(tm.stt):'')+' · soch '+f(tm.llm)+(tm.n>1?' ('+tm.n+' baar)':'')+' · bol '+f(tm.tts)+' · baaki '+f(rest); }
 // assistant(tool_calls) message HUM banate hain; extra = Gemini ka thought_signature, wapas bhejna zaroori (warna 400)
 function agTcMsg(tcs){ return {role:'assistant',content:'',tool_calls:tcs.map(tc=>Object.assign({id:tc.id,type:'function',function:{name:tc.name,arguments:tc.args||'{}'}},tc.extra?{extra_content:tc.extra}:{}))}; }
+// Saathi: kisi aur ki My Plate (Admin / Manager) — sheet me naam "Bhavesh ji", bola "bhavesh" bhi chale
+function agPlateFor(ts,name){ const L=s=>String(s||'').trim().toLowerCase(), ppl=[...new Set(ts.map(t=>t.person).filter(Boolean))], who=fzBest(name,ppl);
+  return {name:who, tasks:who?ts.filter(t=>L(t.person)===L(who)||String(t.support||'').split(',').some(x=>L(x)===L(who))):[]}; }
 // ── /FUZZY ──
 // Tools — app ke live data pe chalte hain
 async function _agTool(name,a){
@@ -1611,6 +1614,10 @@ async function _agTool(name,a){
     await attBrkWrite(c.b); if(route.view==='att') render();
     return {ok:true,break:BRK[k].l,tak:brkFmt(c.b.to),note:'Wapas aakar office me app kholne par break apne aap band hoga'}; }
   if(name==='my_plate'||name==='plate_update'){
+    if(name==='my_plate'&&a.name&&!fzScore(a.name,_ag.name)){   // doosre ki plate — server khud rokta hai agar Admin / Manager nahi
+      const r=await plApi('plate.list',{scope:'all'}), x=agPlateFor(r.tasks,a.name);
+      if(!x.name) return {error:'"'+a.name+'" naam ka koi kaam My Plate me nahi mila'};
+      return {name:x.name, counts:plCounts(x.tasks), tasks:agPlateRows(x.tasks).slice(0,15)}; }
     if(name==='my_plate'||!plFind(a.id)){ const r=await plApi('plate.list',{scope:'mine',withMe:true});
       if(plListScope()==='mine'){ pl.me=r.me; pl.tasks=r.tasks; pl.today=r.today; pl.loaded=true; plSave(); }
       if(name==='my_plate') return {name:r.me&&r.me.name, counts:plCounts(r.tasks), tasks:agPlateRows(r.tasks).slice(0,15)};

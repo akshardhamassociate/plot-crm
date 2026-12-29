@@ -64,6 +64,21 @@ test('thought_signature: Gemini ka signature tool call ke saath aage-peeche jaye
   const old = J(g._agentSan([{ role: 'assistant', content: '', tool_calls: [{ id: 'z', function: { name: 'my_plate', arguments: '{}' } }] }]));
   A.equal(old[0].tool_calls[0].extra_content.google.thought_signature, 'skip_thought_signature_validator', 'purani save chat (bina signature) bhi chale');
 });
+test('agPlateFor: Admin ke liye kisi ki bhi plate — naam thoda alag bola ho tab bhi', () => {
+  const ts = [
+    { id: '1', person: 'Bhavesh ji', task: 'HR policy', support: '' },
+    { id: '2', person: 'Luv ji', task: 'Video', support: 'Bhavesh ji' },
+    { id: '3', person: 'Raghavendra ji', task: 'Sales plan', support: '' },
+  ];
+  let r = J(c.agPlateFor(ts, 'bhavesh'));
+  A.equal(r.name, 'Bhavesh ji'); A.deepEqual(r.tasks.map(t => t.id), ['1', '2'], 'apne + jisme support hai');
+  A.equal(J(c.agPlateFor(ts, 'Ragvendra')).name, 'Raghavendra ji');
+  r = J(c.agPlateFor(ts, 'Zeba')); A.equal(r.name, ''); A.equal(r.tasks.length, 0);
+});
+test('my_plate tool me name ka option (doosre ki plate)', () => {
+  const t = g._agentTools().find(x => x.function.name === 'my_plate');
+  A.ok(t.function.parameters.properties.name, 'name param');
+});
 test('_llmBody: 2.5 flash par sochna band (tez), purane model par nahi bhejo', () => {
   const m = [{ role: 'user', content: 'hi' }];
   const a = g._llmBody('gemini-2.5-flash', m, false, 'none');
