@@ -45,9 +45,12 @@ test('brkDue (server): time nikla = ek hi baar yaad-dihani; 7 baje ya pichhla di
 });
 test('brkOnSeen: app khulne par — office me = break band (visit = form), bahar + break nahi = poochho', () => {
   const inRec = { inTime: '10:05' };
-  A.equal(c.brkOnSeen({ ...inRec, brk: { k: 'lunch' } }, true, '14:10'), 'close');
-  A.equal(c.brkOnSeen({ ...inRec, brk: { k: 'visit' } }, true, '14:10'), 'visitform');
+  A.equal(c.brkOnSeen({ ...inRec, brk: { k: 'lunch', from: '13:00' } }, true, '14:10'), 'close');
+  A.equal(c.brkOnSeen({ ...inRec, brk: { k: 'visit', from: '13:00' } }, true, '14:10'), 'visitform');
   A.equal(c.brkOnSeen({ ...inRec, brk: { k: 'lunch' } }, false, '14:10'), '');
+  A.equal(c.brkOnSeen({ ...inRec, brk: { k: 'lunch', from: '13:02' } }, true, '13:02'), '', 'abhi break dabaya, office se nikle bhi nahi — band mat karo (1:02–1:02 wala lunch)');
+  A.equal(c.brkOnSeen({ ...inRec, brk: { k: 'visit', from: '13:02' } }, true, '13:09'), '', '10 min ke andar visit form bhi nahi');
+  A.equal(c.brkOnSeen({ ...inRec, brk: { k: 'lunch', from: '13:02' } }, true, '13:12'), 'close', '10 min baad office me = wapas');
   A.equal(c.brkOnSeen(inRec, false, '15:00'), 'nudge');
   A.equal(c.brkOnSeen(inRec, true, '15:00'), '');
   A.equal(c.brkOnSeen(inRec, false, '09:30'), '', 'office time se pehle nahi');

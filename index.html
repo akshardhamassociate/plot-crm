@@ -3456,7 +3456,7 @@ function tkGroupShare(){ const d=today();
 
 // ── BREAK ──  Attendance break: Lunch / Site Visit / Custom. Sirf pure niyam — app aur brk-reminder.js (server) dono yahi chalate hain.
 const BRK = { lunch:{e:'🍱',l:'Lunch',hi:'लंच'}, visit:{e:'🏘️',l:'Site Visit',hi:'साइट विज़िट'}, custom:{e:'🚶',l:'Break',hi:'ब्रेक'} };
-const BRK_LUNCH_MIN = 60, BRK_MAX_MIN = 600, BRK_EOD = '19:00', BRK_ASK_FROM = '10:00', BRK_ASK_TILL = '18:30';
+const BRK_GRACE_MIN = 10, BRK_LUNCH_MIN = 60, BRK_MAX_MIN = 600, BRK_EOD = '19:00', BRK_ASK_FROM = '10:00', BRK_ASK_TILL = '18:30';
 const VISIT_RES = ['Deal pakki','Soch rahe hain','Dobara aayenge','Mana kar diya'];
 const _brkM = t => { const p=String(t||'').split(':'); return p.length<2?NaN:(+p[0])*60+(+p[1]); };
 const _brkT = m => String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0');
@@ -3491,7 +3491,8 @@ function brkDue(rec,day,now){
 // app khulne par (location mil gayi): close / visitform / nudge (bahar ho par break nahi) / ''
 function brkOnSeen(rec,inOffice,now){
   if(!rec||!rec.inTime||rec.outTime) return '';
-  if(rec.brk) return inOffice?(rec.brk.k==='visit'?'visitform':'close'):'';
+  // break dabaya aur aadmi abhi office me hi hai (nikla nahi) → turant band mat karo; 10 min baad office me = wapas
+  if(rec.brk) return inOffice&&!(_brkM(now)-_brkM(rec.brk.from)<BRK_GRACE_MIN)?(rec.brk.k==='visit'?'visitform':'close'):'';
   return (!inOffice&&now>=BRK_ASK_FROM&&now<=BRK_ASK_TILL)?'nudge':'';
 }
 function brkVisitErr(x){ if(!x||!String(x.who||'').trim()) return 'Kisko visit karayi — naam likho'; if(!VISIT_RES.includes(x.res)) return 'Kya hua — ek chuno'; return ''; }
