@@ -1440,6 +1440,7 @@ async function agMicToggle(){
 }
 async function agSend(audioUrl){
   if(!_ag) return; _ag.busy=true; _agMic(true); _agStatus(audioUrl?'Sun raha hoon…':'Saathi soch raha hai…');
+  if(!_ag.rounds) _ag.tm={t0:Date.now(),stt:0,llm:0,tts:0,n:0};   // ek sawal ka poora time (admin ko dikhta hai)
   // ponytail: history GET URL me jaati hai — ~12KB se lambi ho to purane msgs hatao (shuru user msg se hi ho). Lambi chats chahiye to POST pe le jaana.
   while(_ag.msgs.length>2 && encodeURIComponent(JSON.stringify(_ag.msgs)).length>12000){ _ag.msgs.shift(); while(_ag.msgs.length>1&&_ag.msgs[0].role!=='user') _ag.msgs.shift(); }
   const url=AUDIT_URL+(AUDIT_URL.includes('?')?'&':'?')+'agentTurn=1&round='+(_ag.rounds||0)
@@ -1449,6 +1450,7 @@ async function agSend(audioUrl){
     const r=await _jsonp(url);
     if(!_ag) return;
     if(!r||r.error){ _ag.busy=false; _agMic(false); _agStatus(''); _agSay('(dikkat: '+((r&&r.error)||'network')+')'); return; }
+    const tm=_ag.tm; if(tm&&r.ms){ tm.stt+=r.ms.stt||0; tm.llm+=r.ms.llm||0; tm.tts+=r.ms.tts||0; tm.n++; }
     if(r.transcript){ _agUser(r.transcript); _ag.msgs.push({role:'user',content:r.transcript}); }
     if(r.toolCalls && r.toolCalls.length){
       // assistant(tool_calls) message HUM banate hain (r.toolCalls se) — ids kabhi mismatch nahi honge
@@ -1462,17 +1464,40 @@ async function agSend(audioUrl){
       _ag.rounds=(_ag.rounds||0)+1;
       return agSend(null);   // loop: agent ko tool-results do
     }
-    _ag.busy=false; _agMic(false); _agStatus('');
+    _ag.busy=false; _agMic(false); _agStatus(isAdmin()&&tm?agTimeLine(tm,Date.now()):'');
     _ag.msgs.push({role:'assistant',content:r.reply||''}); _ag.rounds=0; _agStore();
     _agSay(r.reply, r.audio);
   }catch(e){ if(_ag) _ag.busy=false; _agMic(false); _agStatus('Network error — dobara try karo.'); }
 }
+// ── FUZZY ── naam milana: bola hua naam thoda alag ho (Suneel/Sunil, Vikram/Bikram, Mahendar/Mahendra) to bhi mile
+const FZ_HON=/\b(ji|jee|sahab|saheb|saab|bhai|bhaiya|bhaisahab|sir|madam|mam)\b/g;
+function fzKey(s){ return String(s||'').toLowerCase().replace(/[^a-z0-9 ]+/g,' ').replace(FZ_HON,' ').trim().split(/\s+/).filter(Boolean)
+  .map(w=>w.replace(/ph/g,'f').replace(/[wv]/g,'b').replace(/z/g,'j').replace(/q/g,'k').replace(/([bcdgjkpst])h/g,'$1')
+    .replace(/ee/g,'i').replace(/oo/g,'u').replace(/(.)\1+/g,'$1').replace(/(.)a$/,'$1')).join(' '); }
+function _fzLev(a,b){ let p=Array.from({length:b.length+1},(_,j)=>j);
+  for(let i=1;i<=a.length;i++){ const r=[i]; for(let j=1;j<=b.length;j++) r[j]=Math.min(p[j]+1,r[j-1]+1,p[j-1]+(a[i-1]===b[j-1]?0:1)); p=r; } return p[b.length]; }
+// 2 = pakka (same / shuru ka hissa), 1 = ek-do akshar alag, 0 = nahi. Bola hua har shabd naam me milna chahiye.
+function fzScore(q,name){ const Q=fzKey(q).split(' ').filter(Boolean), N=fzKey(name).split(' ').filter(Boolean); if(!Q.length||!N.length) return 0;
+  let min=2; for(const w of Q){ let best=0; for(const n of N){ if(w===n||(w.length>=3&&n.startsWith(w))){ best=2; break; }
+      const m=Math.max(w.length,n.length); if(_fzLev(w,n)<=(m>=7?2:m>=4?1:0)) best=1; }
+    if(!best) return 0; min=Math.min(min,best); } return min; }
+function fzBest(q,names){ let top='',ts=0; (names||[]).forEach(n=>{ const s=fzScore(q,n); if(s>ts){ ts=s; top=n; } }); return top; }
+// Leads: seedha milna (naam / colony / mobile) = pakka, milta-julta = shayad (Saathi user se confirm kare)
+function fzLeads(q,list){ q=String(q||'').trim(); if(!q) return []; const lq=q.toLowerCase(), dq=q.replace(/\D/g,''), out=[];
+  (list||[]).forEach(L=>{ const nm=String(L.name||''), col=String(L.colony||''); let r=0;
+    if(nm.toLowerCase().includes(lq)||(col&&col.toLowerCase().includes(lq))||(dq.length>=4&&String(L.mobile||'').replace(/\D/g,'').includes(dq))) r=3;
+    else { const s=fzScore(q,nm); r=s||(fzScore(q,col)?1:0); }
+    if(r) out.push({L,r}); });
+  return out.sort((a,b)=>b.r-a.r).slice(0,8).map(x=>({L:x.L,how:x.r>=2?'pakka':'shayad'})); }
+// "⏱ 6.2 sec · sun 1.1 · soch 2.4 (2 baar) · bol 0.9 · baaki 1.8" — baaki = net + Apps Script + app ke tool
+function agTimeLine(tm,now){ const f=x=>(x/1000).toFixed(1), tot=now-tm.t0, rest=Math.max(0,tot-tm.stt-tm.llm-tm.tts);
+  return '⏱ '+f(tot)+' sec'+(tm.stt?' · sun '+f(tm.stt):'')+' · soch '+f(tm.llm)+(tm.n>1?' ('+tm.n+' baar)':'')+' · bol '+f(tm.tts)+' · baaki '+f(rest); }
+// ── /FUZZY ──
 // Tools — app ke live data pe chalte hain
 async function _agTool(name,a){
   a=a||{};
   const C=L=>({id:L.id,name:L.name,mobile:L.mobile,status:stMap[L.status]?.l||L.status,colony:L.colony||'',owner:ownerOf(L),next:(lastFU(L)&&lastFU(L).nextDate)||L.contactAfter||'',coldDays:isCold(L)?coldDays(L):0});
-  if(name==='search_leads'){ const q=(a.query||'').toLowerCase(), dq=digits(a.query||'');
-    return {results: leads.filter(L=>L.name.toLowerCase().includes(q)||(dq&&digits(L.mobile).includes(dq))||(L.colony||'').toLowerCase().includes(q)).slice(0,8).map(C)}; }
+  if(name==='search_leads') return {results: fzLeads(a.query,leads).map(x=>Object.assign(C(x.L),{match:x.how}))};
   if(name==='lead_detail'){ const L=leads.find(x=>x.id===a.id)||leads.find(x=>digits(x.mobile)===digits(a.id||'')); if(!L) return {error:'lead nahi mili'};
     return {lead:Object.assign(C(L),{ptype:L.ptype||'',size:L.size||'',budget:(L.budgetMin||'')+'-'+(L.budgetMax||''),cash:L.cash||'',loan:L.loan||'',token:L.token||'',family:L.family||'',refBy:L.refBy||'',lineOfAction:L.lineOfAction||'',deal:L.deal?{total:L.deal.total,plots:L.deal.count,colony:L.deal.colony}:null,
       need:(L.need&&L.need.ts)?{timeline:L.need.timeline||'',budget:L.need.budget||'',purpose:L.need.purpose||'',ready:L.need.ready||'',remarks:L.need.remarks||'',bharaBy:L.need.byName||'',date:L.need.ts?new Date(L.need.ts).toISOString().slice(0,10):''}:null,
@@ -1604,7 +1629,7 @@ async function _agTool(name,a){
 async function _agApply(patches,mine){ for(const p of patches){ await db.collection('tasks').doc(p.id).update(p.patch); _tkLocal(p.id,p.patch); if(p.st==='done') tkLogWork(mine.find(t=>t.id===p.id),p.rm,''); } }
 // "Rupesh" -> "Rupesh Ji" (roster se); khaali = khud
 function _agWho(n){ n=(n||'').trim(); if(!n) return _ag.name; const q=n.toLowerCase().replace(/\s*ji$/,''), R=Object.values(OFFICE_STAFF).flat();
-  return R.find(r=>r.toLowerCase()===n.toLowerCase())||R.find(r=>r.toLowerCase().startsWith(q))||R.find(r=>r.toLowerCase().includes(q))||n; }
+  return R.find(r=>r.toLowerCase()===n.toLowerCase())||R.find(r=>r.toLowerCase().startsWith(q))||R.find(r=>r.toLowerCase().includes(q))||fzBest(n,R)||n; }
 const _agCanSee = nm => canViewAllHA() || nm.toLowerCase()===(_ag.name||'').toLowerCase();
 async function _agHist(nm){ const k=nm.toLowerCase();
   const [s,t]=await Promise.all([db.collection('standups').where('nameKey','==',k).get(), db.collection('attendance').where('nameKey','==',k).get()]);

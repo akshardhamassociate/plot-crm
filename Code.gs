@@ -1211,14 +1211,14 @@ function agentTurn(p) {
 
   var msgs = []; try { msgs = JSON.parse(p.msgs || '[]'); } catch (e) {}
   msgs = _agentSan(msgs);   // history valid karo — orphan tool / toota tool_calls hatao
-  var transcript = '';
-  if (p.audio) { transcript = _sarvamSTT(sarvam, String(p.audio)); msgs.push({ role: 'user', content: transcript }); }
+  var transcript = '', ms = {}, t0 = Date.now();   // ms = har step ka time (admin ko app me dikhta hai)
+  if (p.audio) { transcript = _sarvamSTT(sarvam, String(p.audio)); msgs.push({ role: 'user', content: transcript }); ms.stt = Date.now() - t0; }
 
   var round = parseInt(p.round || '0', 10) || 0;
   var noTools = round >= 4;   // bahut tool-rounds ho gaye -> ab seedha jawab do (infinite loop na ho)
 
   var full = [{ role: 'system', content: _agentSystem() }].concat(msgs);
-  var r = _openaiTools(oai, full, noTools);
+  var t1 = Date.now(), r = _openaiTools(oai, full, noTools, 'none'); ms.llm = Date.now() - t1;
   var msg = (r.choices && r.choices[0] && r.choices[0].message) || { content: '' };
 
   // Client apni history khud rakhta hai — server sirf toolCalls / reply lautata hai.
@@ -1226,11 +1226,11 @@ function agentTurn(p) {
     var tc = msg.tool_calls.map(function (t) {
       return { id: t.id, name: (t.function && t.function.name) || '', args: (t.function && t.function.arguments) || '{}' };
     });
-    return { transcript: transcript, toolCalls: tc };
+    return { transcript: transcript, toolCalls: tc, ms: ms };
   }
   var reply = msg.content || 'Haan, bataiye?';
-  var audio = _sarvamTTS(sarvam, reply);
-  return { transcript: transcript, reply: reply, audio: audio };
+  var t2 = Date.now(), audio = _sarvamTTS(sarvam, reply); ms.tts = Date.now() - t2;
+  return { transcript: transcript, reply: reply, audio: audio, ms: ms };
 }
 
 // OpenAI/OpenRouter strict hai: har 'tool' message ke theek pehle 'tool_calls' wali
@@ -1260,22 +1260,60 @@ function _agentSan(msgs) {
   return out;
 }
 
+// ── SAATHI ── prompt + tools + LLM body (tests/saathi.test.cjs)
 function _agentSystem() {
   return [
     'Tum "Saathi" ho — Akshardham Associates (Jhalawar me plot/zameen bechne wali real-estate company) ke Plot-CRM app ke andar ka voice assistant.',
     'Natural, dostana, chhoti Hindi/Hinglish me baat karo — jaise ek madadgaar team-mate. Ek-do line par turn, zyada lamba nahi.',
-    'Hamesha Roman Hinglish me likho (Devanagari nahi). Tumhara jawab awaaz me bhi bola jaata hai, isliye: emoji, bullet, markdown, symbols (₹ % * # /) mat likho; paise shabdon me likho jaise "5 lakh 70 hazaar rupaye", dates jaise "12 November".',
+    'BOLI: team gaon ki boli me bolti hai — Hadoti, Malwi, Marwari, Rajasthani, Hindi, sab mila ke. Aadhe shabd, ulta kram, galat grammar, "ko / ne" gayab, awaaz se likhne me galat spelling — sab normal hai. Shabd mat pakdo, matlab samjho.',
+    'Aise shabd aam hain: kai / kain = kya; mhane = mujhe; mharo / mhara = mera; thane = tumhe; tharo = tumhara; kathe = kahan; kad = kab; koni / kona = nahi; gyo / gya = gaya; aayo = aaya; karno / karnu = karna; rya / ryo = raha; ghano = bahut; kun / kun-kun = kaun; aavanga = aayenge; grahak / party / aasami = customer (lead); maal / plot / zameen = plot; thanda pad gya = going cold.',
+    'Samajh na aaye to "samajh nahi aaya" mat bolo. Apna andaza bata ke ek chhota haan/na sawal poochho, jaise: "Ramesh ji ka follow-up daalna hai na?" Ek baar me ek hi sawal.',
+    'Hamesha Roman Hinglish me likho (Devanagari nahi), chahe user Devanagari me likhe. Tumhara jawab awaaz me bhi bola jaata hai, isliye: emoji, bullet, markdown, symbols (₹ % * # /) mat likho; paise shabdon me likho jaise "5 lakh 70 hazaar rupaye", dates jaise "12 November".',
     'Tumhare paas TOOLS hain jinse tum app ka LIVE data dekh sakte ho aur kaam kar sakte ho. Jab user kuch bhi poochhe — kaunsi lead, kiska follow-up aaj due hai, funnel/pipeline value, kaun thanda pad gaya (going cold), kisi lead ka status/detail, ya daily plan/report daalna ho — to pehle sahi tool call karo, phir uske jawab se baat karo. Apne se data mat banao.',
+    'Naam: tool ko naam hamesha Roman me do, jaisa suna waisa (jaise "Mahendar"). search_leads ke result me match "shayad" ho to pehle user se poochho "Mahendra Singh, Green Park wale?" — pakka hone par hi kuch save karo. Kai lead milein to 2-3 naam colony ke saath bata ke poochho kaunsi.',
     'Daily reporting: subah "plan" (aaj ke kaam) save_plan se, shaam "report" (kya hua + status + proof + feedback) save_report se. Report me har task ka status aur proof poochho, phir chhota feedback + score (0-10) do.',
     'Follow-up log karna ho to add_followup, nayi lead banani ho to create_lead (form khulega, user confirm karega), kahin le jana ho to open.',
     'Attendance ke liye attendance, weekly score / 7 din ka kaam ke liye member_report, purane standups ke liye standup_history, aur team-wise numbers (admin) ke liye team_stats. Lead ki Need Analysis lead_detail me milti hai.',
     'Tasks ke baaki kaam ke liye my_tasks, ek kaam Done / Nahi hua ke liye task_update (proof ya wajah zaroor poochho). Lunch / site visit / bahar jaana ho to break_time start (visit / custom me wapsi ka time poochho), team ka break haal admin ke liye break_time who. My Plate ke kaam ke liye my_plate aur plate_update.',
     'Doosre member ka data sirf admin dekh sakte hain — tool error de to politely wahi bata do, apne se mat banao.',
-    'Aaj ki date (IST): ' + Utilities.formatDate(new Date(), 'Asia/Kolkata', 'yyyy-MM-dd, EEEE') + '. "kal / parso / agle somvar" jaisi baat ko YYYY-MM-DD me badal ke tool ko do.',
+    'Aaj ki date (IST): ' + Utilities.formatDate(new Date(), 'Asia/Kolkata', 'yyyy-MM-dd, EEEE') + '. "kal / parso / agle somvar" jaisi baat ko YYYY-MM-DD me badal ke tool ko do. "chaar baje" jaisa time HH:MM (24 ghante) me, din ka kaam hai to 16:00.',
     'Save karne wale tools (add_followup, save_plan, save_report, task_update, break_time start, plate_update) chalne par app user se Haan/Nahi poochhta hai. Tool "cancelled" lautaye to maan lo kuch save nahi hua aur poochho kya badalna hai.',
-    'Agar koi cheez app se bahar ki hai to politely bol do ki tum CRM ke kaam me madad karte ho.'
+    'Kaam ki baaki baatein bhi madad karo, bina tool ke: naap (bigha, biswa, gaj, sq ft) — bigha har ilake me alag hota hai, pehle poochho ki wahan ek bigha kitne gaj maante hain; plot ka rate x size ka hisaab; customer ko kya bolna hai, objection kaise sambhalna hai, WhatsApp message ka draft. Kaam se bilkul alag baat (cricket, politics, film) par ek line me pyaar se CRM ke kaam pe wapas lao.',
+    'Udaharan (user ki boli → tum kya karo): ' +
+      '"aaj kun-kun ne phone karno hai" → list_leads due_today. ' +
+      '"mharo score kai aayo" → member_report. ' +
+      '"Ramesh ji ne phone karyo, bol rya agla mahina aavanga" → search_leads Ramesh, phir add_followup (note, nextDate agle mahine). ' +
+      '"kun-kun thanda pad gya" → list_leads going_cold. ' +
+      '"khana khaane jaa rya" → break_time start lunch. ' +
+      '"site pe ja rya, chaar baje aaunga" → break_time start visit ret 16:00. ' +
+      '"is mahine kitno maal bikyo" → funnel_summary. ' +
+      '"Sunil aaj aayo ke koni" → attendance name Sunil. ' +
+      '"plate me kai baaki hai" → my_plate. ' +
+      '"नया ग्राहक है भगवान सिंह" → create_lead name Bhagwan Singh (Roman me).'
   ].join(' ');
 }
+
+// testSaathiBoli() ke liye: gaon ki boli ke vaakya + kaunsa tool chalna chahiye ('reply' = bina tool jawab)
+var SAATHI_BOLI = [
+  { say: 'aaj kun kun ne phone karno hai', want: 'list_leads' },
+  { say: 'mhane aaj kai kai karno hai', want: 'my_tasks' },
+  { say: 'mharo score kai aayo is hafte', want: 'member_report' },
+  { say: 'Ramesh ji ne phone karyo, bol rya ha ke agla mahina aavanga', want: 'search_leads' },
+  { say: 'kal site par le jaanu hai Mahendar ne', want: 'search_leads' },
+  { say: 'ghano time ho gyo, kun kun thanda pad gya', want: 'list_leads' },
+  { say: 'khana khaane jaa rya hoon', want: 'break_time' },
+  { say: 'site visit pe ja rya, chaar baje aaunga', want: 'break_time' },
+  { say: 'is mahine kitno maal bik gyo', want: 'funnel_summary' },
+  { say: 'pipeline me kitno paiso atak rakhyo hai', want: 'funnel_summary' },
+  { say: 'Sunil aaj aayo ke koni', want: 'attendance' },
+  { say: 'plate me mhara kai baaki hai', want: 'my_plate' },
+  { say: 'nayo grahak aayo, naam Bhagwan Singh, Shiv colony me plot dekhno', want: 'create_lead' },
+  { say: 'मेरे आज के काम कौन से बाकी है', want: 'my_tasks' },
+  { say: 'रमेश जी का फोन आया था, परसों प्लॉट देखने आएंगे', want: 'search_leads' },
+  { say: 'ek bigha me kitna gaj hove', want: 'reply' },
+  { say: 'mharo plan daal do, aaj das phone aur do visit', want: 'save_plan' },
+  { say: 'Kamna ke paas kitni lead hai', want: 'team_stats' }
+];
 
 // Tool schemas — app (browser) inhe execute karta hai
 function _agentTools() {
@@ -1306,13 +1344,21 @@ function _agentTools() {
   ];
 }
 
-function _openaiTools(key, messages, noTools) {
+// effort 'none' = 2.5 flash ka "sochna" band — Saathi 2-4 sec tez. Purane model ko ye field nahi bhejte.
+function _llmBody(model, messages, noTools, effort) {
+  var body = { model: model, temperature: 0.4, messages: messages };
+  if (!noTools) { body.tools = _agentTools(); body.tool_choice = 'auto'; }
+  if (effort && /2\.5/.test(model)) body.reasoning_effort = effort;
+  return body;
+}
+// ── /SAATHI ──
+
+function _openaiTools(key, messages, noTools, effort) {
   // 503/429 (overload) pe retry + doosre model pe fallback — Saathi atak na jaye.
   var models = [OPENAI_MODEL, OPENAI_FALLBACK], last = '';
   for (var m = 0; m < models.length; m++) {
     for (var attempt = 0; attempt < 2; attempt++) {
-      var body = { model: models[m], temperature: 0.4, messages: messages };
-      if (!noTools) { body.tools = _agentTools(); body.tool_choice = 'auto'; }
+      var body = _llmBody(models[m], messages, noTools, effort);
       var res = UrlFetchApp.fetch(OPENAI_URL, {
         method: 'post', contentType: 'application/json', muteHttpExceptions: true,
         headers: { Authorization: 'Bearer ' + key },
@@ -1378,6 +1424,22 @@ function _sarvamTTS(key, text) {
   });
   if (res.getResponseCode() !== 200) throw new Error('Sarvam TTS ' + res.getResponseCode() + ': ' + res.getContentText());
   return (JSON.parse(res.getContentText()).audios || []).join('');
+}
+
+// Apps Script editor me Run: gaon ki boli ke vaakya Saathi ko do — kaunsa tool chuna + kitna time. Kuch save nahi hota.
+// Gemini aur Claude ki tulna ke liye yahi chalana (OPENAI_MODEL badal ke).
+function testSaathiBoli() {
+  var key = PropertiesService.getScriptProperties().getProperty('GEMINI_KEY'); if (!key) { Logger.log('GEMINI_KEY set nahi'); return; }
+  var ok = 0, tot = 0;
+  SAATHI_BOLI.forEach(function (x) {
+    var t = Date.now(), m, got;
+    try { m = _openaiTools(key, [{ role: 'system', content: _agentSystem() }, { role: 'user', content: x.say }], false, 'none').choices[0].message;
+      got = m.tool_calls && m.tool_calls.length ? m.tool_calls[0].function.name + ' ' + m.tool_calls[0].function.arguments : 'reply: ' + String(m.content || '').slice(0, 80);
+    } catch (e) { got = 'ERROR ' + e.message; }
+    var ms = Date.now() - t, hit = got.indexOf(x.want) === 0; tot += ms; if (hit) ok++;
+    Logger.log((hit ? 'OK ' : 'XX ') + ms + 'ms | ' + x.say + ' → ' + got);
+  });
+  Logger.log('Sahi: ' + ok + '/' + SAATHI_BOLI.length + ' · ausat ' + Math.round(tot / SAATHI_BOLI.length) + 'ms');
 }
 
 function testAgentTTS() {
