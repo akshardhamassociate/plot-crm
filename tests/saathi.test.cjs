@@ -88,6 +88,8 @@ test('agFit: bada tool result beech se na kate — poori lines hataye, JSON sahi
   const arr = JSON.parse(c.agFit(Array.from({ length: 50 }, (_, i) => ({ n: 'lead ' + i, x: 'y'.repeat(80) })), 2500));
   A.ok(Array.isArray(arr) && arr.length < 50, 'array result bhi');
   A.equal(c.agFit({ ok: 1 }, 2500), '{"ok":1}', 'chhota waisa hi');
+  const hi = JSON.parse(c.agFit({ stories: Array.from({ length: 10 }, (_, i) => ({ id: 's' + i, title: 'विनायक रेजीडेंसी में बदलाव की कहानी' })) }, 2500));
+  A.ok(encodeURIComponent(JSON.stringify(hi)).length <= 2500, 'Devanagari: URL me jitna jaata hai utna naapo');
 });
 test('story tools Saathi ke paas (dhoondhna + nayi banana)', () => {
   const n = g._agentTools().map(x => x.function.name);

@@ -1498,12 +1498,13 @@ function agTcMsg(tcs){ return {role:'assistant',content:'',tool_calls:tcs.map(tc
 function agPlateFor(ts,name){ const L=s=>String(s||'').trim().toLowerCase(), ppl=[...new Set(ts.map(t=>t.person).filter(Boolean))], who=fzBest(name,ppl);
   return {name:who, tasks:who?ts.filter(t=>L(t.person)===L(who)||String(t.support||'').split(',').some(x=>L(x)===L(who))):[]}; }
 // Tool result Gemini ko: string beech se kaatne se JSON toot'ta hai (Gemini "]}" bolta tha) — poori lines hatao, "more" me ginti
-function agFit(o,n=2500){ let s=JSON.stringify(o); if(s.length<=n) return s;
-  if(Array.isArray(o)){ const a=o.slice(); while(a.length>1&&JSON.stringify(a).length>n) a.pop(); return JSON.stringify(a); }
-  const k=o&&Object.keys(o).find(k=>Array.isArray(o[k])); if(!k) return s.slice(0,n);
+function agFit(o,n=3500){ const L=x=>encodeURIComponent(JSON.stringify(x)).length;   // URL me jitna jaata hai (Devanagari 9 guna)
+  if(L(o)<=n) return JSON.stringify(o);
+  if(Array.isArray(o)){ const a=o.slice(); while(a.length>1&&L(a)>n) a.pop(); return JSON.stringify(a); }
+  const k=o&&Object.keys(o).find(k=>Array.isArray(o[k])); if(!k) return JSON.stringify(o).slice(0,Math.round(n/3));
   const c=Object.assign({},o,{more:0}), a=o[k].slice(); c[k]=a;
-  while(a.length&&(s=JSON.stringify(c)).length>n){ a.pop(); c.more=o[k].length-a.length; }
-  return s; }
+  while(a.length&&L(c)>n){ a.pop(); c.more=o[k].length-a.length; }
+  return JSON.stringify(c); }
 // ── /FUZZY ──
 // Tools — app ke live data pe chalte hain
 async function _agTool(name,a){
@@ -1566,7 +1567,7 @@ async function _agTool(name,a){
     else { if(m)m.remove(); _ag=null; tab(w==='leads'?'list':w); }
     return {ok:true}; }
   if(name==='story_find'){ if(!story.loaded) await storiesLoad(); if(story.err) return {error:story.err};
-    const r=storyFind(story.list,a.query,a.id); return r.length?{stories:r}:{error:'Aisi koi kahani nahi mili'}; }
+    const r=storyFind(story.list,a.query,a.id); return r.length?{stories:r}:{error:'Abhi koi kahani save nahi hai'}; }
   if(name==='story_draft'){ const f=storyDraft(a), bad=_storyValidate(f); if(bad) return {error:bad};
     const m=document.querySelector('.modal-bg'); if(m)m.remove(); _ag=null;   // kahani 1-2 min leti hai — Saathi band, Story Maker khud banata hai
     story.form=f; story.res=null; openStories('make'); _storyGenerate(f); return {ok:true}; }
@@ -5046,12 +5047,14 @@ function _stLibCard(s){
 }
 // Saathi: saved kahani dhoondho (shabd → title/tag/summary/situation/kisne). id do to wahi kahani, text 1500 tak.
 const _ST_STOP=['kahani','kahaniya','story','wali','wala','koi','sunao','batao','dikhao','mujhe','hai'];
-function storyFind(list,q,id){ const row=s=>({id:s.id,title:s.title||'',tags:s.tags||[],summary:s.summary||'',status:s.status||'',by:storyMaker(s)});
-  if(id){ const s=(list||[]).find(x=>x.id===id); return s?[Object.assign(row(s),{audience:s.audience||'',text:String(s.text||'').slice(0,1500)})]:[]; }
+function storyFind(list,q,id){ const row=s=>({id:s.id,title:s.title||'',tags:s.tags||[],summary:String(s.summary||'').slice(0,120),by:storyMaker(s)});
+  list=list||[];
+  if(id){ const s=list.find(x=>x.id===id); return s?[{id:s.id,title:s.title||'',text:String(s.text||'').slice(0,600)}]:[]; }
   const w=String(q||'').toLowerCase().split(/\s+/).filter(x=>x.length>=3&&!_ST_STOP.includes(x));
-  if(!w.length) return (list||[]).slice(0,5).map(row);
-  return (list||[]).map(s=>{ const h=[s.title,(s.tags||[]).join(' '),s.summary,s.situation,storyMaker(s)].join(' ').toLowerCase(); return [w.filter(x=>h.includes(x)).length,s]; })
-    .filter(x=>x[0]>0).sort((a,b)=>b[0]-a[0]).slice(0,5).map(x=>row(x[1])); }
+  const hit=list.map(s=>{ const h=[s.title,(s.tags||[]).join(' '),s.summary,s.situation,storyMaker(s)].join(' ').toLowerCase(); return [w.filter(x=>h.includes(x)).length,s]; })
+    .filter(x=>x[0]>0).sort((a,b)=>b[0]-a[0]).map(x=>x[1]);
+  // ponytail: Roman shabd Devanagari kahani se nahi milta — baaki jagah sabse nayi, Gemini khud matlab se chune
+  return [...new Set([...hit,...list])].slice(0,6).map(row); }
 // Saathi: boli hui baat → Story Maker ka form (galat choice par default)
 function storyDraft(a){ const ok=(arr,v,d)=>arr.some(x=>x[0]===v)?v:d, aud=ok(STORY_AUD,a.audience,'customer');
   return Object.assign({},story.form,{ audience:aud, length:ok(STORY_LEN,a.length,'3m'), style:ok(STORY_STYLE,a.style,'emotional'),

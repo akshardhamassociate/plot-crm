@@ -275,12 +275,14 @@ test('storyFind (Saathi): shabd se kahani dhoondhe — title/tag/summary/kisne, 
     { id: 'b', title: 'Daam ka darr', tags: ['daam'], summary: 'Mehenga lagta hai', text: 'kahani b', createdBy: 'bhaveshakd3@gmail.com' },
     { id: 'c', title: 'Agent ki kamai', tags: ['agent'], summary: '', text: 'c' },
   ];
-  A.deepEqual(J(c.storyFind(L, 'daam wali kahani')).map(x => x.id), ['b']);
-  A.deepEqual(J(c.storyFind(L, 'bhavesh')).map(x => x.id), ['b'], 'banane wale ke naam se');
+  A.equal(J(c.storyFind(L, 'daam wali kahani'))[0].id, 'b');
+  A.equal(J(c.storyFind(L, 'bhavesh'))[0].id, 'b', 'banane wale ke naam se');
+  A.equal(J(c.storyFind(L, 'bharosa')).length, 3, 'Roman shabd Devanagari kahani se na mile tab bhi nayi kahaniyan aayen (Gemini khud chune)');
+  A.equal(J(c.storyFind(L, 'zzzz'))[0].id, 'a', 'kuch na mile to sabse nayi pehle');
   const r = J(c.storyFind(L, 'site visit bharosa'))[0];
   A.equal(r.id, 'a'); A.equal(r.by, 'Luv'); A.equal(r.text, undefined, 'list me poori kahani nahi');
   A.equal(J(c.storyFind(L, '')).length, 3, 'khaali = sabse nayi');
-  A.ok(J(c.storyFind(L, 'a', 'a'))[0].text.length <= 1500, 'id se poori kahani, par 1500 tak');
+  A.ok(J(c.storyFind(L, 'a', 'a'))[0].text.length <= 600, 'id se kahani, 600 tak (Devanagari URL me 9 guna)');
 });
 test('storyDraft (Saathi): boli hui baat se form — galat audience/length/style par default, CTA audience se', () => {
   const c = ctx(), J = x => JSON.parse(JSON.stringify(x));
