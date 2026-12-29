@@ -1225,7 +1225,8 @@ function agentTurn(p) {
     return { transcript: transcript, toolCalls: tc, ms: ms };
   }
   var reply = msg.content || 'Haan, bataiye?';
-  var audio = _sarvamTTS(sarvam, reply, ms);
+  var audio = '';   // awaaz fail ho to bhi likha jawab jaaye
+  try { audio = _sarvamTTS(sarvam, reply, ms); } catch (e) { ms.ttsErr = String(e.message || e).slice(0, 200); }
   return { transcript: transcript, reply: reply, audio: audio, ms: ms };
 }
 
