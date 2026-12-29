@@ -79,6 +79,16 @@ test('my_plate tool me name ka option (doosre ki plate)', () => {
   const t = g._agentTools().find(x => x.function.name === 'my_plate');
   A.ok(t.function.parameters.properties.name, 'name param');
 });
+test('agFit: bada tool result beech se na kate — poori lines hataye, JSON sahi rahe, "more" bataye', () => {
+  const o = { name: 'Bhavesh ji', tasks: Array.from({ length: 30 }, (_, i) => ({ id: 'T' + i, task: 'x'.repeat(120) })) };
+  const s = c.agFit(o, 2500);
+  A.ok(s.length <= 2500, 'limit ke andar');
+  const j = JSON.parse(s);                       // kata hua JSON yahan fail hota
+  A.equal(j.name, 'Bhavesh ji'); A.ok(j.tasks.length > 5 && j.tasks.length < 30); A.equal(j.more, 30 - j.tasks.length);
+  const arr = JSON.parse(c.agFit(Array.from({ length: 50 }, (_, i) => ({ n: 'lead ' + i, x: 'y'.repeat(80) })), 2500));
+  A.ok(Array.isArray(arr) && arr.length < 50, 'array result bhi');
+  A.equal(c.agFit({ ok: 1 }, 2500), '{"ok":1}', 'chhota waisa hi');
+});
 test('_llmBody: 2.5 flash par sochna band (tez), purane model par nahi bhejo', () => {
   const m = [{ role: 'user', content: 'hi' }];
   const a = g._llmBody('gemini-2.5-flash', m, false, 'none');
